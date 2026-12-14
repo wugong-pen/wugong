@@ -20,51 +20,18 @@ if(document.body.dataset.page==='shop'){
   return card;
  }
  function notebookCard(variants){
-  const first=variants.find(p=>p.sku==='change-tr-large-blue')||variants[0];
+  const first=variants.find(p=>p.available>0)||variants[0];
   const title='藏娥 巴川紙筆記本';
-  const card=productCard({...first,name:title});
-  const link=card.querySelector('a');
-  const [spec,price,stock]=card.querySelectorAll('p');
+  const prices=variants.map(p=>p.price),min=Math.min(...prices),max=Math.max(...prices);
+  const card=productCard({...first,name:title,variant:''});
+  const [spec,price]=card.querySelectorAll('p');
   spec.remove();
+  price.textContent=min===max?money(min):money(min)+'–'+money(max);
   registerTranslation(title,'Chang’e Tomoe River Paper Notebook');
-  const makeSelect=(id,label,english,choices)=>{
-   registerTranslation(label,english);
-   const caption=node('label',label),select=node('select');
-   caption.htmlFor=select.id=id;
-   for(const [value,text,translation] of choices){
-    registerTranslation(text,translation);
-    const option=node('option',text);
-    option.value=value;
-    select.append(option);
-   }
-   price.before(caption,select);
-   return select;
-  };
-  const size=makeSelect('notebook-card-size','尺寸','Size',[
-   ['large','大本／25開／B5','Large / 25-kai / B5'],
-   ['small','小本／48開／A6','Small / 48-kai / A6']
-  ]);
-  const colour=makeSelect('notebook-card-colour','顏色','Colour',[
-   ['blue',notebookColours.blue,'Celadon Blue'],
-   ['pine',notebookColours.pine,'Pine Green'],
-   ['amber',notebookColours.amber,'Amber Brown']
-  ]);
-  const [,initialSize,initialColour]=first.sku.match(/^change-tr-(large|small)-(blue|pine|amber)$/);
-  size.value=initialSize;
-  colour.value=initialColour;
   const detail=node('a','查看商品及套組');
-  registerTranslation('查看商品及套組','View notebook and sets');
+  detail.href=card.querySelector('a').href;
+  registerTranslation(detail.textContent,'View notebook and sets');
   card.append(detail);
-  function update(){
-   const picked=variants.find(p=>p.sku==='change-tr-'+size.value+'-'+colour.value);
-   const sizePrice=variants.find(p=>p.sku.startsWith('change-tr-'+size.value+'-'))?.price;
-   const url='/product.html?sku='+encodeURIComponent((picked||first).sku);
-   link.href=detail.href=url;
-   price.textContent=(picked?.price??sizePrice)!=null?money(picked?.price??sizePrice):'此規格暫時售完';
-   stock.textContent=picked?.available>0?'可訂購':'暫時售完';
-  }
-  size.onchange=colour.onchange=update;
-  update();
   return card;
  }
  async function load(){message('正在讀取商品…');$('products').replaceChildren();$('previous').disabled=$('next').disabled=true;try{const d=await catalog({category:$('category').value,q:$('search').value,page});const isNotebook=p=>notebookSkus.includes(p.sku);
@@ -91,13 +58,15 @@ if(document.body.dataset.page==='shop'){
   const make=(id,text,options)=>{const l=node('label',text),s=node('select');l.htmlFor=id;s.id=id;for(const [value,text] of options){const o=node('option',text);o.value=value;s.append(o);}box.append(l,s);return [l,s];};
   for(const [zh,en] of Object.entries({'購買組合':'Purchase option','單本任選':'Single notebook','小本三色組 · NT$ 700':'Small three-colour set · NT$ 700','大本三色組 · NT$ 1,000':'Large three-colour set · NT$ 1,000','一大一小任選 · NT$ 588':'Large + small, choose colours · NT$ 588','單本尺寸與顏色':'Size and colour','大本顏色':'Large notebook colour','小本顏色':'Small notebook colour','琥珀褐':'Amber Brown','松菸翠':'Pine Green','天青釉':'Celadon Blue'}))registerTranslation(zh,en);
   const [,kind]=make('bundle-kind','購買組合',[['single','單本任選'],['small-three','小本三色組 · NT$ 700'],['large-three','大本三色組 · NT$ 1,000'],['mix','一大一小任選 · NT$ 588']]);
-  const single=make('notebook-single','單本尺寸與顏色',products.filter(p=>!p.sku.includes('-mix-')&&!p.sku.endsWith('-three')).map(p=>[p.sku,p.variant+' · '+money(p.price)]));
+  for(const [zh,en] of Object.entries({'尺寸':'Size','顏色':'Colour','大本／25開／B5':'Large / 25-kai / B5','小本／48開／A6':'Small / 48-kai / A6'}))registerTranslation(zh,en);
+  const size=make('notebook-size','尺寸',[['large','大本／25開／B5'],['small','小本／48開／A6']]);
+  const colour=make('notebook-colour','顏色',['blue','pine','amber'].map(key=>[key,notebookColours[key]]));
   const large=make('notebook-large-colour','大本顏色',Object.entries(notebookColours)),small=make('notebook-small-colour','小本顏色',Object.entries(notebookColours));
   const initial=first.sku.match(/^change-tr-mix-(amber|pine|blue)-(amber|pine|blue)$/);
   kind.value=initial?'mix':first.sku.endsWith('-three')?first.sku.slice('change-tr-'.length):'single';
-  if(initial){large[1].value=initial[1];small[1].value=initial[2];}else if(kind.value==='single')single[1].value=first.sku;
-  const change=()=>{for(const e of single)e.hidden=kind.value!=='single';for(const e of [...large,...small])e.hidden=kind.value!=='mix';const sku=kind.value==='single'?single[1].value:kind.value==='mix'?`change-tr-mix-${large[1].value}-${small[1].value}`:`change-tr-${kind.value}`;original.value=sku;if(!products.some(p=>p.sku===sku)){selected=null;$('add').disabled=true;$('available').textContent='此規格暫時售完';return;}render();};
-  for(const s of [kind,single[1],large[1],small[1]])s.onchange=change;change();
+  if(initial){large[1].value=initial[1];small[1].value=initial[2];}else if(kind.value==='single'){const [,selectedSize,selectedColour]=first.sku.match(/^change-tr-(large|small)-(blue|pine|amber)$/);size[1].value=selectedSize;colour[1].value=selectedColour;}
+  const change=()=>{for(const e of [...size,...colour])e.hidden=kind.value!=='single';for(const e of [...large,...small])e.hidden=kind.value!=='mix';const sku=kind.value==='single'?'change-tr-'+size[1].value+'-'+colour[1].value:kind.value==='mix'?`change-tr-mix-${large[1].value}-${small[1].value}`:`change-tr-${kind.value}`;original.value=sku;if(!products.some(p=>p.sku===sku)){selected=null;$('add').disabled=true;$('available').textContent='此規格暫時售完';return;}render();};
+  for(const s of [kind,size[1],colour[1],large[1],small[1]])s.onchange=change;change();
  }
  function render(){selected=products.find(p=>p.sku===$('variant').value);if(!selected)return;document.querySelector('a[href="/nib-guide.html"]')?.closest('p')?.toggleAttribute('hidden',selected.category!=='pen');document.title=selected.name+'｜WUGONG';$('product-name').textContent=selected.name;$('product-description').textContent=selected.description;if(selected.description&&translateText(selected.description)===selected.description&&/[\u3400-\u9fff]/.test(selected.description))registerTranslation(selected.description,'English details are being prepared. Please email wugong.pen@gmail.com before ordering to confirm specifications.\n\nOriginal description (Chinese):\n'+selected.description);document.getElementById('product-video')?.remove();if(selected.video){const frame=node('iframe');frame.id='product-video';frame.title='商品影片';frame.src='https://www.youtube-nocookie.com/embed/'+selected.video;frame.allowFullscreen=true;frame.allow='encrypted-media; picture-in-picture; fullscreen';frame.referrerPolicy='strict-origin-when-cross-origin';frame.loading='lazy';frame.style.cssText='width:100%;aspect-ratio:16/9;border:0';$('product-description').after(frame);}$('product-price').textContent=money(selected.price);const stockText='可售庫存：'+selected.available+(bundleRecipes[selected.sku]?' 組':' 件');registerTranslation(stockText,(bundleRecipes[selected.sku]?'Available sets: ':'Available stock: ')+selected.available);$('available').textContent=selected.available>0?stockText:'此規格暫時售完';$('quantity').max=Math.min(99,selected.available);$('add').disabled=selected.available<1;$('gallery').replaceChildren();for(const src of selected.images){const img=node('img');img.src=src;img.alt=selected.name;$('gallery').append(img);}}
  try{const params=new URLSearchParams(location.search);let d=await catalog(params.has('sku')?{sku:params.get('sku')}:{family:params.get('family')||''});if(!d.products.length)throw Error('此商品已下架或不存在。');const first=d.products[0];products=await productChoices(first,catalog);for(const p of products){for(const key of ['name','variant','description'])registerTranslation(p[key],p.english?.[key]);registerTranslation(p.variant+' · '+money(p.price),(p.english?.variant||p.variant)+' · '+money(p.price));const o=node('option',p.variant+' · '+money(p.price));o.value=p.sku;$('variant').append(o);}$('variant').value=first.sku;$('variant').onchange=render;$('product-content').hidden=false;render();notebookOptions(first);}catch(e){message(e.message);}
