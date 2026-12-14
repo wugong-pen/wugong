@@ -13,7 +13,7 @@ export function validateSocial(value=socialDefaults()){
 }
 export function renderSocial(value){
  const social=validateSocial(value),entries=Object.entries(social).filter(([,v])=>v.enabled&&v.url);
- let section=document.getElementById('homepage-social');if(!section){section=document.createElement('section');section.id='homepage-social';section.className='homepage-media-section';(document.getElementById('shop')??document.getElementById('homepage-media')).after(section);}
+ let section=document.getElementById('homepage-social');if(!section){section=document.createElement('section');section.id='homepage-social';section.className='homepage-media-section';(document.getElementById('journal')??document.getElementById('shop')??document.getElementById('homepage-media')).after(section);}
  section.replaceChildren();section.hidden=!entries.length;
  document.getElementById('footer-social')?.remove();if(!entries.length)return;
  const title=document.createElement('h2');title.textContent='追蹤吾鋼 / Follow WUGONG';section.append(title);
