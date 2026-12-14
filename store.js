@@ -1,4 +1,4 @@
-import {notebookSkus,notebookColours,mugSkus,bundleRecipes} from './product-bundles.js';
+import {notebookSkus,notebookSingles,notebookColours,mugSkus,bundleRecipes} from './product-bundles.js';
 async function productChoices(first, catalog) {
   const group=notebookSkus.includes(first.sku)?notebookSkus:mugSkus.includes(first.sku)?mugSkus:null;
   if (!group) return (await catalog({family:first.family})).products;
@@ -15,7 +15,73 @@ if(document.body.dataset.page==='shop'){
  try{const response=await fetch('/api/categories'),d=await response.json();if(!response.ok)throw Error('無法讀取商品分類');for(const b of d.categories.filter(c=>!c.parent)){const brand=node('option',b.name+'／全部');brand.value=b.id;brand.dataset.sourceLabel=b.name+'／全部';$('category').append(brand);for(const c of d.categories.filter(c=>c.parent===b.id)){const o=node('option',b.name+'／'+c.name);o.value=c.id;o.dataset.sourceLabel=b.name+'／'+c.name;$('category').append(o);}}}catch(e){message(e.message);}
  $('category').value=initial.get('category')||'';
  function title(){const c=$('category');const label=c.selectedOptions[0]?.dataset.sourceLabel||({'':'全部商品',pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[c.value])||'線上商店';document.querySelector('h1').textContent=c.value?label:'線上商店';document.title=label+'｜WUGONG';}title();$('category').onchange=()=>{const u=new URL(location.href);if($('category').value)u.searchParams.set('category',$('category').value);else u.searchParams.delete('category');history.replaceState(null,'',u);title();};
- async function load(){message('正在讀取商品…');$('products').replaceChildren();$('previous').disabled=$('next').disabled=true;try{const d=await catalog({category:$('category').value,q:$('search').value,page});for(const p of d.products){const card=node('article');card.className='store-card';const link=node('a');link.href='/product.html?sku='+encodeURIComponent(p.sku);if(p.images[0]){const img=node('img');img.src=p.images[0];img.alt=p.name;img.loading='lazy';link.append(img);}link.append(node('h2',p.name));card.append(link,node('p',p.variant),node('p',money(p.price)),node('p',p.available>0?'可訂購':'暫時售完'));$('products').append(card);}$('previous').disabled=page===1;$('next').disabled=!d.hasMore;$('page').textContent='第 '+page+' 頁';message(d.products.length?'':'此分類目前沒有上架商品。');}catch(e){message(e.message);}}
+ function productCard(p){
+  const card=node('article');card.className='store-card';const link=node('a');link.href='/product.html?sku='+encodeURIComponent(p.sku);if(p.images[0]){const img=node('img');img.src=p.images[0];img.alt=p.name;img.loading='lazy';link.append(img);}link.append(node('h2',p.name));card.append(link,node('p',p.variant),node('p',money(p.price)),node('p',p.available>0?'可訂購':'暫時售完'));
+  return card;
+ }
+ function notebookCard(variants){
+  const first=variants.find(p=>p.sku==='change-tr-large-blue')||variants[0];
+  const title='藏娥 巴川紙筆記本';
+  const card=productCard({...first,name:title});
+  const link=card.querySelector('a');
+  const [spec,price,stock]=card.querySelectorAll('p');
+  spec.remove();
+  registerTranslation(title,'Chang’e Tomoe River Paper Notebook');
+  const makeSelect=(id,label,english,choices)=>{
+   registerTranslation(label,english);
+   const caption=node('label',label),select=node('select');
+   caption.htmlFor=select.id=id;
+   for(const [value,text,translation] of choices){
+    registerTranslation(text,translation);
+    const option=node('option',text);
+    option.value=value;
+    select.append(option);
+   }
+   price.before(caption,select);
+   return select;
+  };
+  const size=makeSelect('notebook-card-size','尺寸','Size',[
+   ['large','大本／25開／B5','Large / 25-kai / B5'],
+   ['small','小本／48開／A6','Small / 48-kai / A6']
+  ]);
+  const colour=makeSelect('notebook-card-colour','顏色','Colour',[
+   ['blue',notebookColours.blue,'Celadon Blue'],
+   ['pine',notebookColours.pine,'Pine Green'],
+   ['amber',notebookColours.amber,'Amber Brown']
+  ]);
+  const [,initialSize,initialColour]=first.sku.match(/^change-tr-(large|small)-(blue|pine|amber)$/);
+  size.value=initialSize;
+  colour.value=initialColour;
+  const detail=node('a','查看商品及套組');
+  registerTranslation('查看商品及套組','View notebook and sets');
+  card.append(detail);
+  function update(){
+   const picked=variants.find(p=>p.sku==='change-tr-'+size.value+'-'+colour.value);
+   const sizePrice=variants.find(p=>p.sku.startsWith('change-tr-'+size.value+'-'))?.price;
+   const url='/product.html?sku='+encodeURIComponent((picked||first).sku);
+   link.href=detail.href=url;
+   price.textContent=(picked?.price??sizePrice)!=null?money(picked?.price??sizePrice):'此規格暫時售完';
+   stock.textContent=picked?.available>0?'可訂購':'暫時售完';
+  }
+  size.onchange=colour.onchange=update;
+  update();
+  return card;
+ }
+ async function load(){message('正在讀取商品…');$('products').replaceChildren();$('previous').disabled=$('next').disabled=true;try{const d=await catalog({category:$('category').value,q:$('search').value,page});const isNotebook=p=>notebookSkus.includes(p.sku);
+  const groupNotebooks=$('category').value==='change-notebooks'&&d.products.some(isNotebook);
+  let combined;
+  if(groupNotebooks){
+   const options=$('search').value?(await catalog({category:'change-notebooks'})).products:d.products;
+   const singles=options.filter(p=>notebookSingles.includes(p.sku));
+   if(singles.length)combined=notebookCard(singles);
+  }
+  let shown=false;
+  for(const p of d.products){
+   if(combined&&isNotebook(p)){
+    if(!shown)$('products').append(combined);
+    shown=true;
+   }else $('products').append(productCard(p));
+  }$('previous').disabled=page===1;$('next').disabled=!d.hasMore;$('page').textContent='第 '+page+' 頁';message(d.products.length?'':'此分類目前沒有上架商品。');}catch(e){message(e.message);}}
  $('filters').onsubmit=e=>{e.preventDefault();page=1;load();};$('previous').onclick=()=>{page--;load();};$('next').onclick=()=>{page++;load();};await load();
 }else{
  function notebookOptions(first){
