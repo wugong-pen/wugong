@@ -2,7 +2,8 @@ import {productTranslations} from './product-translations.js';
 import {firstGiftForOrder} from './first-purchase.js';
 import {COUNTRY_CODES} from './countries.js';
 import {manageModules} from './modules.js';
-import {bundleParts,bundleAvailability} from './product-bundles.js';
+import {bundleParts,bundleAvailability,notebookCatalogSkus,notebookTitle,notebookTitleEnglish} from './product-bundles.js';
+const notebookRows=`p.sku IN (${notebookCatalogSkus.map(sku=>`'${sku}'`).join(',')})`;
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const stamp=()=>new Date().toISOString();
 const str=(v,max=200)=>{if(typeof v!=='string'||v.length>max)fail(400,'文字欄位格式或長度不正確');return v.trim();};
@@ -61,10 +62,33 @@ export async function publicCommerce(request,env,url){
   await englishSchema(env);
   let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
   for(const key of ['sku','family'])if(url.searchParams.get(key)){query+=` AND p.${key}=?`;params.push(str(url.searchParams.get(key),100));}
-  if(url.searchParams.get('category')){query+=" AND (p.category=? OR EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND (c.id=? OR c.parent=?)))";const c=str(url.searchParams.get('category'),100);params.push(c,c,c);}
-  if(url.searchParams.get('q')){const q=str(url.searchParams.get('q'),100).toLowerCase(),names=Object.entries(productTranslations).filter(([source,en])=>source.length<=100&&!source.includes('\n')&&en.toLowerCase().includes(q)).map(([source])=>source);query+=" AND (p.name LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\'"+(names.length?' OR p.name IN ('+names.map(()=>'?').join(',')+')':'')+')';params.push(pattern(url),pattern(url),...names);}
-  if(!url.searchParams.get('sku')&&!url.searchParams.get('family'))query+=' GROUP BY p.family HAVING p.sku=min(p.sku)';
-  params.push((page(url)-1)*24);const result=await rows(env,query+' ORDER BY p.name,p.sku LIMIT 25 OFFSET ?',...params);return{products:await Promise.all(result.slice(0,24).map(async p=>publicProduct(await bundleAvailability(env,p)))),hasMore:result.length>24};
+  const notebookDetail=url.searchParams.get('group')==='notebooks';
+  if(notebookDetail)query+=` AND ${notebookRows}`;
+  const category=str(url.searchParams.get('category')||'',100);
+  if(category){
+   const classification="p.category=? OR EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND (c.id=? OR c.parent=?))";
+   const notebookCategory=category==='change-notebooks'||category==='change';
+   query+=notebookCategory?` AND ((${classification}) OR ${notebookRows})`:` AND (${classification}) AND NOT (${notebookRows})`;
+   params.push(category,category,category);
+  }
+  if(url.searchParams.get('q')){
+   const q=str(url.searchParams.get('q'),100).toLowerCase();
+   const names=Object.entries(productTranslations).filter(([source,en])=>source.length<=100&&!source.includes('\n')&&en.toLowerCase().includes(q)).map(([source])=>source);
+   const groupName=q&&(notebookTitle.includes(q)||notebookTitleEnglish.toLowerCase().includes(q));
+   query+=" AND (p.name LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\'"+(names.length?' OR p.name IN ('+names.map(()=>'?').join(',')+')':'')+(groupName?` OR ${notebookRows}`:'')+')';
+   params.push(pattern(url),pattern(url),...names);
+  }
+  const listing=!notebookDetail&&!url.searchParams.get('sku')&&!url.searchParams.get('family');
+  if(listing){
+   const rank=`ROW_NUMBER() OVER (PARTITION BY (${notebookRows}), CASE WHEN ${notebookRows} THEN '' ELSE p.family END ORDER BY CASE WHEN ${notebookRows} THEN p.price END,p.sku) AS listing_rank`;
+   query=`SELECT * FROM (${query.replace('SELECT p.*,',`SELECT p.*,${rank},`)}) WHERE listing_rank=1`;
+  }
+  const result=await rows(env,query+' ORDER BY name,sku LIMIT 25 OFFSET ?',...params,(page(url)-1)*24);
+  const products=await Promise.all(result.slice(0,24).map(async p=>{
+   const product=publicProduct(await bundleAvailability(env,p));
+   return listing&&notebookCatalogSkus.includes(p.sku)?{...product,group:'notebooks',category_id:'change-notebooks',name:notebookTitle,english:{name:notebookTitleEnglish}}:product;
+  }));
+  return{products,hasMore:result.length>24};
  }return null;
 }
 async function upload(request,env){

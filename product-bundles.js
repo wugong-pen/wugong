@@ -9,6 +9,10 @@ export const bundleRecipes={
  'change-mug-pair':[{sku:'change-mug-single',units:2}]
 };
 export const notebookSkus=[...notebookSingles,...Object.keys(bundleRecipes).filter(s=>s.startsWith('change-tr-'))];
+export const hardcoverNotebookSku='legacy-20';
+export const notebookCatalogSkus=[...notebookSkus,hardcoverNotebookSku];
+export const notebookTitle='藏娥筆記本';
+export const notebookTitleEnglish='Chang’e Notebooks';
 export const mugSkus=['change-mug-single','change-mug-pair'];
 export async function bundleParts(env,sku){
  const recipe=bundleRecipes[sku];if(!recipe)return null;
