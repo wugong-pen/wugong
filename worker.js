@@ -341,7 +341,7 @@ async function api(request,env,url,ctx) {
     if(!COUNTRY_CODES.includes(c.country))fail(400,'請選擇收件國家／地區');
     sandbox(env);
     await expireReservations(env);
-    const q=await shippingQuote(env,await discountQuote(env,await catalogQuote(env,order.items),order.coupon,m.id),c.country,true),{items,total}=q,number='WG'+random().slice(0,18);
+    const q=await shippingQuote(env,await discountQuote(env,await catalogQuote(env,order.items),order.coupon,m.id),c.country,true),{items,total}=q;
     if(store&&total-q.shippingFee>20000)fail(400,'商品金額超過 NT$20,000，請選擇郵局包裹或聯絡我們安排人工超商取貨');
     if(manual&&total-q.shippingFee<=20000)fail(400,'請使用超商地圖選店');
     if(c.country!=='TW'&&(items.some(i=>i.category==='ink')||q.coupon?.kind==='gift'&&q.coupon.gift_kind==='ink'))fail(400,'墨水（含贈品）僅寄送台灣，請移除墨水商品或更換優惠券後再結帳');
@@ -354,7 +354,16 @@ async function api(request,env,url,ctx) {
     const createdAt=new Date().toISOString();
     if(liveEnabled(env))await liveSchema(env);
     const bank=payment==='bank'?bankConfig(env):null,dueAt=bank?new Date(Date.parse(createdAt)+bank.days*86400000).toISOString():null;
-    try{await env.DB.batch([
+    const taiwanOffset=8*3600000,dayLength=24*3600000;
+    const taiwanDay=new Date(Date.parse(createdAt)+taiwanOffset).toISOString().slice(0,10);
+    const dayStart=Date.parse(taiwanDay)-taiwanOffset,prefix=taiwanDay.replaceAll('-','');
+    const sequenceQuery=env.DB.prepare(`SELECT MAX(COUNT(*),COALESCE(MAX(CASE WHEN substr(order_number,1,8)=? THEN CAST(substr(order_number,9) AS INTEGER) END),0))+1 AS sequence
+      FROM orders WHERE created_at>=? AND created_at<?`).bind(prefix,new Date(dayStart).toISOString(),new Date(dayStart+dayLength).toISOString());
+    let number;
+    for(let attempt=0;attempt<8;attempt++){
+      const {sequence}=await sequenceQuery.first();
+      number=prefix+String(sequence).padStart(3,'0');
+      try{await env.DB.batch([
       ...catalogGuards(env,items),
       env.DB.prepare('INSERT INTO orders(order_number,customer_name,phone,email,address,shipping,payment,note,items,total,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(number,name,phone,m.email,address,shipping,payment,note+'\n配送運費：NT$'+q.shippingFee+(q.gift?'\n優惠券贈品：'+q.gift:'')+(firstGift?'\n首購贈品'+(firstGift.code?'（'+firstGift.code+'）':'')+'：'+firstGift.description+'\n'+giftNotice:''),JSON.stringify(items),total,'pending',createdAt),
       notificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,country:c.country,items,total,payment,shipping,address,note}),
@@ -363,7 +372,14 @@ async function api(request,env,url,ctx) {
       ...storeStatements(env,store,m,number),...shippingStatements(env,q,number),...reserveStatements(env,number,items,payment),
       ...(liveEnabled(env)?[env.DB.prepare('INSERT INTO live_orders(order_number,created_at) VALUES (?,?)').bind(number,createdAt)]:[]),
       ...(bank&&liveEnabled(env)?[env.DB.prepare("INSERT INTO payment_attempts(order_number,provider,state,bank_details,due_at) VALUES (?,'bank',?,?,?)").bind(number,crypto.randomUUID(),JSON.stringify(bank),dueAt),env.DB.prepare("UPDATE checkout_reservations SET state='paying',expires_at=? WHERE order_number=?").bind(dueAt,number)]:[]),...couponStatements(env,q,m.id,number),...firstGiftStatements(env,firstGift,m.id,number,giftPhone(phone,c.country))
-    ]);}catch(error){const retry=await env.DB.prepare('SELECT order_number FROM member_orders WHERE member_id=? AND request_key=?').bind(m.id,key).first();if(!retry){if(error.message?.includes('CHECK constraint failed: quantity'))fail(409,'商品庫存不足，請調整數量後再試');throw error;}return json({success:true,orderNumber:retry.order_number});}
+      ]);break;}catch(error){
+        const retry=await env.DB.prepare('SELECT order_number FROM member_orders WHERE member_id=? AND request_key=?').bind(m.id,key).first();
+        if(retry)return json({success:true,orderNumber:retry.order_number});
+        if(error.message?.includes('CHECK constraint failed: quantity'))fail(409,'商品庫存不足，請調整數量後再試');
+        if(!error.message?.includes('UNIQUE constraint failed: orders.order_number'))throw error;
+        if(attempt===7)fail(503,'訂單處理中，請稍後再試');
+      }
+    }
     const delivery=drainNotifications(env).catch(()=>console.error('Order notification delivery deferred'));
     if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;
     return json({success:true,orderNumber:number});
