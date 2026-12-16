@@ -403,64 +403,6 @@ section{
 .add-cart:hover{
   background:#e5c781;
 }
-/* ===== SHOP CATEGORIES ===== */
-
-.shop-categories{
-    max-width:1200px;
-    margin:0 auto 50px;
-    display:grid;
-    grid-template-columns:repeat(2,1fr);
-    gap:30px;
-}
-
-.brand-group{
-    border:1px solid #333;
-    padding:30px;
-    background:#1b1b1b;
-}
-
-.brand-group h3{
-    color:#fff;
-    font-size:22px;
-    margin:0 0 22px;
-    letter-spacing:1px;
-}
-
-.brand-group a,
-.brand-group .pending-category{
-    display:block;
-    width:100%;
-    background:transparent;
-    color:#ccc;
-    border:0;
-    border-bottom:1px solid #333;
-    padding:14px 5px;
-    text-align:left;
-    font-size:16px;
-    cursor:pointer;
-    transition:.3s;
-}
-
-.brand-group .pending-category{
-    cursor:default;
-}
-
-.brand-group a:hover{
-    color:#c9aa6e;
-    padding-left:12px;
-}
-
-@media(max-width:700px){
-    .shop-categories{
-        grid-template-columns:1fr;
-        gap:20px;
-    }
-
-    .brand-group{
-        padding:22px;
-    }
-}
-
   /* ===== PRODUCT CARDS ===== */
 
 .product-list{
@@ -710,6 +652,7 @@ footer strong{
 }
 </style>
 <link rel="stylesheet" href="/responsive.css">
+<link rel="stylesheet" href="/brand-shop.css">
 <script src="/navigation.js" defer></script>
 <link rel="stylesheet" href="/homepage-media.css"><script type="module" src="/homepage.js"></script><link rel="stylesheet" href="/i18n.css"><script type="module" src="/i18n.js"></script></head>
 
@@ -725,7 +668,7 @@ footer strong{
   <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">選單</button>
   <nav id="site-nav" aria-label="主要導覽">
     <a href="#home">首頁</a>
-    <a href="/shop.html">線上商店</a>
+    <a href="#shop">線上商店</a>
     <a href="#collections">作品系列</a>
     <a href="/content.html">品牌紀事</a>
     <a href="/shopping-guide.html">購物須知</a>
@@ -769,32 +712,21 @@ footer strong{
 
 <!-- ===== SHOP ===== -->
 <section class="shop" id="shop">
-
   <div class="section-title">
     <small>ONLINE SHOP</small>
-    <h2>線上商店</h2>
+    <h2>吾鋼 wugong</h2>
   </div>
-  <div class="shop-categories">
-
-  <div class="brand-group">
-    <h3>吾鋼 WUGONG</h3>
-    <a href="/shop.html?category=pen">傳統工藝</a>
-    <a href="/shop.html?category=pen">特殊筆款</a>
-    <a href="/shop.html?category=wugong-wood">世界奇木</a>
-    <a href="/shop.html?category=ink">手工墨水</a>
-  </div>
-
-  <div class="brand-group">
-    <h3>藏娥 Chang'e</h3>
-    <a href="/shop.html?category=change">藏娥精品</a>
-    <a href="/shop.html?category=change-notebooks">書寫收藏</a>
-    <a href="/shop.html?q=%E7%B5%84">送禮首選</a>
-    <span class="pending-category">藏娥代理</span>
-  </div>
-
-</div>
-
-
+  <nav class="brand-nav" aria-label="品牌商店">
+    <a href="/#shop" aria-current="page">吾鋼 wugong</a>
+    <a href="/change.html">藏娥 Chang'e</a>
+    <a href="/mellowisle.html">旅鼠宅工坊</a>
+  </nav>
+  <ul class="brand-categories">
+    <li><a href="/shop.html?category=wugong-traditional">傳統工藝</a></li>
+    <li><a href="/shop.html?category=wugong-special">特殊筆款</a></li>
+    <li><a href="/shop.html?category=wugong-wood">世界奇木</a></li>
+    <li><a href="/shop.html?category=wugong-ink">手工墨水</a></li>
+  </ul>
 </section>
 
 <section id="journal"><div class="section-title"><small>WUGONG JOURNAL</small><h2>品牌紀事</h2></div><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px"><a class="btn" href="/content.html?kind=blog">網誌圖文</a><a class="btn" href="/content.html?kind=awards">獲獎紀錄</a><a class="btn" href="/content.html?kind=events">活動花絮</a><a class="btn" href="/content.html?kind=media">媒體採訪</a></div></section>

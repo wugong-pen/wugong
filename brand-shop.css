@@ -1,0 +1,124 @@
+.brand-shop-page {
+  margin: 0;
+  background: #111;
+  color: #f5f1e8;
+  font: 16px/1.6 "Noto Sans TC", Arial, sans-serif;
+}
+
+.brand-shop-page a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand-shop-header {
+  display: flex;
+  align-items: center;
+  padding: 14px 6%;
+  border-bottom: 1px solid #333;
+}
+
+.brand-shop-header > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.brand-shop-header > a:first-child {
+  margin-right: auto;
+  color: #d7b36a;
+  font: 20px Georgia, serif;
+  letter-spacing: 3px;
+}
+
+.brand-shop-main {
+  padding: 48px 5% 80px;
+  text-align: center;
+}
+
+.brand-shop-main h1 {
+  margin: 0 0 28px;
+  font-size: clamp(28px, 6vw, 44px);
+}
+
+.brand-nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 auto 28px;
+}
+
+.brand-nav a {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid #716347;
+  color: #f5f1e8;
+}
+
+.brand-nav a:hover,
+.brand-nav a[aria-current="page"] {
+  border-color: #d7b36a;
+  color: #d7b36a;
+}
+
+.brand-nav a[aria-current="page"] {
+  background: #282218;
+}
+
+.brand-categories,
+.workshop-section {
+  box-sizing: border-box;
+  width: min(100%, 600px);
+  margin: 0 auto;
+  padding: 24px 30px;
+  border: 1px solid #333;
+  background: #1b1b1b;
+}
+
+.brand-categories {
+  list-style: none;
+  text-align: left;
+}
+
+.brand-categories a,
+.brand-categories span {
+  display: block;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 14px 5px;
+  border-bottom: 1px solid #333;
+  color: #ccc;
+}
+
+.brand-categories a:hover {
+  color: #d7b36a;
+}
+
+.brand-shop-page a:focus-visible {
+  outline: 2px solid #d7b36a;
+  outline-offset: 3px;
+}
+
+.workshop-nav {
+  margin-top: 40px;
+}
+
+.workshop-section h2 {
+  margin: 0;
+}
+
+.workshop-section p {
+  margin: 12px 0 0;
+  color: #ccc;
+}
+
+@media (max-width: 600px) {
+  .brand-categories,
+  .workshop-section {
+    padding: 16px 20px;
+  }
+}
