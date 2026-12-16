@@ -712,21 +712,39 @@ footer strong{
 
 <!-- ===== SHOP ===== -->
 <section class="shop" id="shop">
-  <div class="section-title">
-    <small>ONLINE SHOP</small>
-    <h2>吾鋼 wugong</h2>
+  <span class="shop-brand-anchor" id="shop-change" aria-hidden="true"></span>
+  <span class="shop-brand-anchor" id="shop-mellowisle" aria-hidden="true"></span>
+  <div class="shop-brand-content">
+    <div class="section-title">
+      <small>ONLINE SHOP</small>
+      <h2>
+        <span id="shop-title-wugong" data-shop-brand="wugong">吾鋼 wugong</span>
+        <span data-shop-brand="change">藏娥 Chang'e</span>
+        <span data-shop-brand="mellowisle">旅鼠宅工坊</span>
+      </h2>
+    </div>
+    <nav class="brand-nav" aria-label="品牌商店">
+      <a href="#shop" aria-current="location">吾鋼 wugong</a>
+      <a href="#shop-change">藏娥 Chang'e</a>
+      <a href="#shop-mellowisle">旅鼠宅工坊</a>
+    </nav>
+    <ul class="brand-categories" data-shop-brand="wugong">
+      <li><a href="/shop.html?category=wugong-traditional">傳統工藝</a></li>
+      <li><a href="/shop.html?category=wugong-special">特殊筆款</a></li>
+      <li><a href="/shop.html?category=wugong-wood">世界奇木</a></li>
+      <li><a href="/shop.html?category=wugong-ink">手工墨水</a></li>
+    </ul>
+    <ul class="brand-categories" data-shop-brand="change">
+      <li><a href="/shop.html?category=change">藏娥精品</a></li>
+      <li><a href="/shop.html?category=change-notebooks">書寫收藏</a></li>
+      <li><a href="/shop.html?category=change&amp;q=%E7%B5%84">送禮首選</a></li>
+      <li><span>藏娥代理</span></li>
+    </ul>
+    <ul class="brand-categories" data-shop-brand="mellowisle">
+      <li><a href="/mellowisle-pens.html">精選鋼筆</a></li>
+      <li><a href="/mellowisle-collaborations.html">名家聯名</a></li>
+    </ul>
   </div>
-  <nav class="brand-nav" aria-label="品牌商店">
-    <a href="/#shop" aria-current="page">吾鋼 wugong</a>
-    <a href="/change.html">藏娥 Chang'e</a>
-    <a href="/mellowisle.html">旅鼠宅工坊</a>
-  </nav>
-  <ul class="brand-categories">
-    <li><a href="/shop.html?category=wugong-traditional">傳統工藝</a></li>
-    <li><a href="/shop.html?category=wugong-special">特殊筆款</a></li>
-    <li><a href="/shop.html?category=wugong-wood">世界奇木</a></li>
-    <li><a href="/shop.html?category=wugong-ink">手工墨水</a></li>
-  </ul>
 </section>
 
 <section id="journal"><div class="section-title"><small>WUGONG JOURNAL</small><h2>品牌紀事</h2></div><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px"><a class="btn" href="/content.html?kind=blog">網誌圖文</a><a class="btn" href="/content.html?kind=awards">獲獎紀錄</a><a class="btn" href="/content.html?kind=events">活動花絮</a><a class="btn" href="/content.html?kind=media">媒體採訪</a></div></section>

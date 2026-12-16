@@ -13,7 +13,7 @@ export const textFields = [
  ['collectionsKicker','作品系列小標','#collections small','COLLECTIONS',13,'#d7b36a','sans'],
  ['collectionsTitle','作品系列標題','#collections h2','作品系列',36,'#f5f1e8','serif'],
  ['shopKicker','線上商店小標','#shop small','ONLINE SHOP',13,'#d7b36a','sans'],
- ['shopTitle','線上商店標題','#shop h2','線上商店',36,'#f5f1e8','serif'],
+ ['shopTitle','吾鋼商店標題','#shop h2','吾鋼 wugong',36,'#f5f1e8','serif'],
  ['craftKicker','工藝介紹小標','#craft small','CRAFTSMANSHIP',13,'#d7b36a','sans'],
  ['craftTitle','工藝介紹標題','#craft h2','材質 × 技藝 × 時間',36,'#f5f1e8','serif'],
  ['craft','工藝介紹內容','#craft > p','真正的工藝不只是外觀，而是對每一道工序的堅持。\n從設計草圖開始，經過加工、研磨、組裝與細節修整，WUGONG 希望讓每一件作品，都能在時間中持續留下質感。',18,'#ddd2bf','sans']
@@ -45,6 +45,9 @@ export function applyHomepage(config,root=document){
  for(const el of root.querySelectorAll('#about,#shop'))el.style.background='transparent';
  for(const el of root.querySelectorAll('#collections,#craft'))el.style.background=c.sectionBackground;
  hero.style.backgroundColor=c.background;hero.style.backgroundImage=c.image?`linear-gradient(rgba(0,0,0,${c.overlay/100}),rgba(0,0,0,${c.overlay/100})),url("${c.image}")`:'none';hero.style.backgroundPosition=c.imagePosition;hero.style.backgroundSize='cover';
- for(const [id,,selector] of textFields){const el=root.querySelector(selector),t=c.texts[id];if(!el)continue;el.textContent=t.text;el.style.fontSize=t.size>24?`clamp(${Math.max(20,Math.round(t.size*.55))}px,${t.size/12}vw,${t.size}px)`:`${t.size}px`;el.style.color=t.color;el.style.fontFamily=fonts[t.font];el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
+ for(const [id,,selector] of textFields){const el=root.querySelector(selector),t=c.texts[id];if(!el)continue;
+  const textTarget=id==='shopTitle'?(el.querySelector('#shop-title-wugong')||el):el;
+  textTarget.textContent=id==='shopTitle'&&t.text==='線上商店'?'吾鋼 wugong':t.text;
+  el.style.fontSize=t.size>24?`clamp(${Math.max(20,Math.round(t.size*.55))}px,${t.size/12}vw,${t.size}px)`:`${t.size}px`;el.style.color=t.color;el.style.fontFamily=fonts[t.font];el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
  root.querySelector('#home .btn').style.borderColor=c.texts.button.color;
 }

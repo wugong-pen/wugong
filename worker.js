@@ -406,6 +406,8 @@ export default {
         const legacy=url.pathname.match(/^\/product-(egypt|fuji|huangshan|lushan|pojun|sihuang)(?:\.html)?\/?$/);
         if(/^\/category-(craft|special)(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/shop.html?category=pen','Cache-Control':'no-store'}});
         if(legacy)return new Response(null,{status:302,headers:{Location:'/product.html?family='+encodeURIComponent('product-'+legacy[1]),'Cache-Control':'no-store'}});
+        const brandPage=url.pathname.match(/^\/(change|mellowisle)(?:\.html)?\/?$/);
+        if(brandPage)return new Response(null,{status:302,headers:{Location:'/'+url.search+'#shop-'+brandPage[1],'Cache-Control':'no-store'}});
         response=await env.ASSETS.fetch(request);
         if(env.APP_ENV==='staging'&&!liveEnabled(env)&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin'))response=new HTMLRewriter().on('body',{element(el){el.prepend('<aside role="note" style="background:#fff1c2;color:#342300;padding:12px 16px;text-align:center;font:600 16px/1.5 sans-serif">網站建置中｜尚未開放正式收款，請勿匯款。</aside>',{html:true});}}).transform(response);
       }

@@ -60,14 +60,43 @@
 }
 
 .brand-nav a:hover,
-.brand-nav a[aria-current="page"] {
+.brand-nav a[aria-current] {
   border-color: #d7b36a;
   color: #d7b36a;
 }
 
-.brand-nav a[aria-current="page"] {
+.brand-nav a[aria-current] {
   background: #282218;
 }
+
+#shop {
+  position: relative;
+}
+
+.shop-brand-anchor {
+  position: absolute;
+  top: 0;
+}
+
+.shop-brand-content {
+  --wugong-menu: block;
+  --change-menu: none;
+  --mellowisle-menu: none;
+}
+
+#shop-change:target ~ .shop-brand-content {
+  --wugong-menu: none;
+  --change-menu: block;
+}
+
+#shop-mellowisle:target ~ .shop-brand-content {
+  --wugong-menu: none;
+  --mellowisle-menu: block;
+}
+
+.shop-brand-content [data-shop-brand="wugong"] { display: var(--wugong-menu); }
+.shop-brand-content [data-shop-brand="change"] { display: var(--change-menu); }
+.shop-brand-content [data-shop-brand="mellowisle"] { display: var(--mellowisle-menu); }
 
 .brand-categories,
 .workshop-section {
