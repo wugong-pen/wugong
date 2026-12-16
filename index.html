@@ -426,7 +426,8 @@ section{
     letter-spacing:1px;
 }
 
-.brand-group a{
+.brand-group a,
+.brand-group .pending-category{
     display:block;
     width:100%;
     background:transparent;
@@ -438,6 +439,10 @@ section{
     font-size:16px;
     cursor:pointer;
     transition:.3s;
+}
+
+.brand-group .pending-category{
+    cursor:default;
 }
 
 .brand-group a:hover{
@@ -784,7 +789,7 @@ footer strong{
     <a href="/shop.html?category=change">藏娥精品</a>
     <a href="/shop.html?category=change-notebooks">書寫收藏</a>
     <a href="/shop.html?q=%E7%B5%84">送禮首選</a>
-    <a href="https://lin.ee/b6V5Ieo">藏娥代理</a>
+    <span class="pending-category">藏娥代理</span>
   </div>
 
 </div>
