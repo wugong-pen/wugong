@@ -94,7 +94,8 @@
   color: #ccc;
 }
 
-.brand-categories a:hover {
+.brand-categories a:hover,
+.brand-categories a[aria-current="page"] {
   color: #d7b36a;
 }
 
@@ -103,8 +104,8 @@
   outline-offset: 3px;
 }
 
-.workshop-nav {
-  margin-top: 40px;
+.workshop-section {
+  margin-top: 28px;
 }
 
 .workshop-section h2 {
