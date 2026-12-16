@@ -12,6 +12,7 @@ const message=s=>{$('store-message').textContent=s;};let page=1,products=[],sele
 async function catalog(params){const r=await fetch('/api/catalog?'+new URLSearchParams(params),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'無法讀取商品');return d;}
 if(document.body.dataset.page==='shop'){
  const initial=new URLSearchParams(location.search);
+ $('search').value=(initial.get('q')||'').slice(0,$('search').maxLength);
  try{const response=await fetch('/api/categories'),d=await response.json();if(!response.ok)throw Error('無法讀取商品分類');for(const b of d.categories.filter(c=>!c.parent)){const brand=node('option',b.name+'／全部');brand.value=b.id;brand.dataset.sourceLabel=b.name+'／全部';$('category').append(brand);for(const c of d.categories.filter(c=>c.parent===b.id)){const o=node('option',b.name+'／'+c.name);o.value=c.id;o.dataset.sourceLabel=b.name+'／'+c.name;$('category').append(o);}}}catch(e){message(e.message);}
  $('category').value=initial.get('category')||'';
  function title(){const c=$('category');const label=c.selectedOptions[0]?.dataset.sourceLabel||({'':'全部商品',pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[c.value])||'線上商店';document.querySelector('h1').textContent=c.value?label:'線上商店';document.title=label+'｜WUGONG';}title();$('category').onchange=()=>{const u=new URL(location.href);if($('category').value)u.searchParams.set('category',$('category').value);else u.searchParams.delete('category');history.replaceState(null,'',u);title();};
