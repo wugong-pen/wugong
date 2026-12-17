@@ -46,6 +46,12 @@
   <div class="account-heading"><div><h2 id="welcome"></h2><p id="accountEmail" class="hint"></p></div><button type="button" id="logout">登出</button></div>
   <div class="notice"><p id="emailStatus"></p><button id="resendVerification" type="button" hidden>重新寄送驗證信</button></div>
   <a id="continueCheckout" class="primary link-button" href="/checkout.html" hidden>繼續結帳 →</a>
+    <section id="memberCoupons" class="panel member-coupons" aria-labelledby="memberCouponsHeading">
+      <div class="account-heading"><h2 id="memberCouponsHeading">我的優惠券</h2><button id="refreshCoupons" type="button">重新整理</button></div>
+      <p class="hint">首次購買鋼筆時，系統會依收件國家自動套用一張首購贈品券，無須輸入折扣碼。</p>
+      <p id="memberCouponStatus" role="status"></p>
+      <ul id="memberCouponList"></ul>
+    </section>
   <div class="account-layout">
     <section class="panel"><h2>個人資料</h2>
       <form id="profileForm">

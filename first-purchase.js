@@ -40,16 +40,46 @@ export async function firstSchema(env){
 }
 export async function firstSettings(env){await firstSchema(env);const saved=(await env.DB.prepare('SELECT * FROM first_purchase_settings').all()).results;return Object.values(defaults).map(d=>saved.find(s=>s.region===d.region)||{...d});}
 // Cancelled/expired orders do not consume eligibility; held orders reserve it.
-const previousPen="SELECT 1 FROM member_orders mo JOIN orders o ON o.order_number=mo.order_number WHERE mo.member_id=? AND o.order_number!=? AND o.status NOT IN ('cancelled','expired','payment_failed')";
-export async function firstGiftQuote(env,items,member,country,code='',phone=''){
- if(typeof code!=='string'||code.length>40)fail(400,'請確認首購券代碼');code=code.trim().toUpperCase();if(!country||!items.some(i=>i.category==='pen')){if(code)fail(400,'首購券須選擇收件國家並購買鋼筆');return null;}
+// Old order snapshots without a reliable category still count. Known ink and craft orders do not.
+const previousPen=`SELECT o.status FROM member_orders mo JOIN orders o ON o.order_number=mo.order_number
+ WHERE mo.member_id=? AND o.order_number!=? AND o.status NOT IN ${inactive}
+ AND CASE WHEN json_valid(o.items) THEN
+   CASE WHEN json_type(o.items)='array' AND json_array_length(o.items)>0
+   THEN EXISTS(SELECT 1 FROM json_each(o.items) AS item
+     WHERE CASE WHEN item.type='object' THEN COALESCE(json_extract(item.value,'$.category'),'') NOT IN ('ink','craft') ELSE 1 END)
+   ELSE 1 END
+ ELSE 1 END`;
+const purchasedStatuses=['paid','test_paid','shipped','completed'];
+async function memberGiftState(env,member){
+ const claim=await env.DB.prepare('SELECT o.status FROM first_purchase_claims c JOIN orders o ON o.order_number=c.order_number WHERE c.member_id=?').bind(member).first();
+ if(claim)return claim.status==='completed'?'used':'reserved';
+ const previous=await env.DB.prepare(previousPen+" ORDER BY CASE WHEN o.status IN ('paid','test_paid','shipped','completed') THEN 0 ELSE 1 END LIMIT 1").bind(member,'').first();
+ return previous?(purchasedStatuses.includes(previous.status)?'ineligible':'reserved'):'available';
+}
+export async function memberFirstGifts(env,member){
+ const settings=await firstSettings(env),state=await memberGiftState(env,member);
+ return {state,offers:settings.map(({region,title,description,active})=>({region,title,description,active:!!active}))};
+}
+export async function firstGiftDetails(env,items,member,country,code='',phone=''){
+ if(typeof code!=='string'||code.length>40)fail(400,'請確認首購券代碼');code=code.trim().toUpperCase();
+ const includesPen=items.some(i=>i.category==='pen');
+ if(!country||!includesPen){
+  if(code)fail(400,'首購券須選擇收件國家並購買鋼筆');
+  return {gift:null,reason:includesPen?'country':'pen'};
+ }
  const settings=await firstSettings(env),normalized=phone?giftPhone(phone,country):'';
  if(phone&&!normalized)fail(400,'請填寫完整收件電話；海外電話建議使用 +國碼格式');
- if(await env.DB.prepare(previousPen).bind(member,'').first()||await env.DB.prepare('SELECT 1 FROM first_purchase_claims WHERE member_id=?').bind(member).first()){if(code)fail(409,'此首購券僅限尚無有效購買紀錄的會員，且首購優惠每人限一次');return null;}
- if(normalized&&await env.DB.prepare(`SELECT 1 FROM first_purchase_phones p JOIN orders o ON o.order_number=p.order_number WHERE p.phone=? AND o.status NOT IN ${inactive}`).bind(normalized).first()){if(code)fail(409,'此電話的首購贈品已領取或由其他訂單保留，每支電話限一次');return null;}
- if(code){const c=await env.DB.prepare('SELECT * FROM first_purchase_codes WHERE code=?').bind(code).first();if(!c||!c.active)fail(409,'首購券不存在或已停用');if(c.region!=='all'&&c.region!==(country==='TW'?'TW':'overseas'))fail(400,'此首購券不適用目前收件國家');if(c.kind==='ink'&&country!=='TW')fail(400,'墨水贈品僅寄送台灣');if(await env.DB.prepare('SELECT 1 FROM first_purchase_redemptions WHERE code=? AND member_id=?').bind(code,member).first())fail(409,'此首購券已使用或保留中');return c;}
- const s=settings.find(s=>s.region===(country==='TW'?'TW':'overseas'));return s.active?s:null;
+ const state=await memberGiftState(env,member);
+ if(state!=='available'){if(code)fail(409,'首購優惠僅適用首次購買鋼筆，且每位會員限一次');return {gift:null,reason:state};}
+ if(normalized&&await env.DB.prepare(`SELECT 1 FROM first_purchase_phones p JOIN orders o ON o.order_number=p.order_number WHERE p.phone=? AND o.status NOT IN ${inactive}`).bind(normalized).first()){if(code)fail(409,'此電話的首購贈品已領取或由其他訂單保留，每支電話限一次');return {gift:null,reason:'phone'};}
+ if(code){const c=await env.DB.prepare('SELECT * FROM first_purchase_codes WHERE code=?').bind(code).first();if(!c||!c.active)fail(409,'首購券不存在或已停用');if(c.region!=='all'&&c.region!==(country==='TW'?'TW':'overseas'))fail(400,'此首購券不適用目前收件國家');if(c.kind==='ink'&&country!=='TW')fail(400,'墨水贈品僅寄送台灣');if(await env.DB.prepare('SELECT 1 FROM first_purchase_redemptions WHERE code=? AND member_id=?').bind(code,member).first())fail(409,'此首購券已使用或保留中');return {gift:c,reason:normalized?null:'enterPhone'};}
+ const s=settings.find(s=>s.region===(country==='TW'?'TW':'overseas'));
+ return s.active?{gift:s,reason:normalized?null:'enterPhone'}:{gift:null,reason:'disabled'};
 }
+export async function firstGiftQuote(...args){
+ return (await firstGiftDetails(...args)).gift;
+}
+export const firstGiftKey=gift=>gift?(gift.code?'code:'+gift.code:'region:'+gift.region)+'@'+gift.version:'';
 export function firstGiftStatements(env,gift,member,order,phone){if(!gift)return[];if(!phone)fail(400,'首購贈品需要完整收件電話');return[
  env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN NOT EXISTS('+previousPen+') THEN 1 ELSE 0 END').bind(member,order),
  env.DB.prepare(`INSERT INTO catalog_checks(ok) SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM first_purchase_phones p JOIN orders o ON o.order_number=p.order_number WHERE p.phone=? AND o.status NOT IN ${inactive}) THEN 1 ELSE 0 END`).bind(phone),

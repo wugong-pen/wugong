@@ -15,8 +15,8 @@ async function api(path,method='GET',data){
   if(!response.ok){if(response.status===401&&member){member=null;showAuth();}throw new Error(result.error||'暫時無法完成，請稍後再試');}return result;
 }
 function tab(register){$('forgotPasswordForm').hidden=true;$('loginForm').hidden=register;$('registerForm').hidden=!register;$('loginTab').setAttribute('aria-pressed',String(!register));$('registerTab').setAttribute('aria-pressed',String(register));message('');}
-function showAuth(){member=null;$('auth').hidden=false;$('account').hidden=true;$('checkoutNotice').hidden=!next;$('orders').replaceChildren();$('profileForm').reset();$('passwordForm').reset();}
-async function showAccount(m){member=m;$('auth').hidden=true;$('account').hidden=false;$('welcome').textContent=`${m.name}，您好`;$('accountEmail').textContent=m.email;$('profileEmail').value=m.email;void loadNewsletter();$('emailStatus').textContent=m.emailVerified?'電子郵件已驗證':emailAvailable?'電子郵件尚未驗證，請查看信箱中的驗證信。':'電子郵件尚未驗證；寄信服務準備中。';$('resendVerification').hidden=m.emailVerified||!emailAvailable;$('continueCheckout').hidden=!next;for(const key of ['name','birthday','country','phone','address'])$('profileForm').elements[key].value=m[key]||'';await loadOrders(true);}
+function showAuth(){member=null;$('auth').hidden=false;$('account').hidden=true;$('checkoutNotice').hidden=!next;$('orders').replaceChildren();$('memberCouponList').replaceChildren();$('memberCouponStatus').textContent='';$('profileForm').reset();$('passwordForm').reset();}
+async function showAccount(m){member=m;$('auth').hidden=true;$('account').hidden=false;$('welcome').textContent=`${m.name}，您好`;$('accountEmail').textContent=m.email;$('profileEmail').value=m.email;void loadNewsletter();void loadCoupons();if(location.hash==='#memberCoupons')$('memberCoupons').scrollIntoView();$('emailStatus').textContent=m.emailVerified?'電子郵件已驗證':emailAvailable?'電子郵件尚未驗證，請查看信箱中的驗證信。':'電子郵件尚未驗證；寄信服務準備中。';$('resendVerification').hidden=m.emailVerified||!emailAvailable;$('continueCheckout').hidden=!next;for(const key of ['name','birthday','country','phone','address'])$('profileForm').elements[key].value=m[key]||'';await loadOrders(true);}
 function data(form){return Object.fromEntries(new FormData(form));}
 function submit(form,action){form.addEventListener('submit',async event=>{event.preventDefault();const button=form.querySelector('button[type=submit]');button.disabled=true;message('處理中…');try{await action(data(form));}catch(error){message(error.message||'連線失敗，請稍後再試',true);}finally{button.disabled=false;}});}
 function confirmPassword(d){if(d.password!==d.confirmPassword)throw new Error('兩次輸入的密碼不一致');}
@@ -36,6 +36,32 @@ $('logout').addEventListener('click',async()=>{try{await api('/api/member/logout
 const states={expired:'付款期限已過，庫存已釋放',test_paid:'測試付款成功（未實際收款）',payment_failed:'測試付款失敗',pending:'待確認',confirmed:'已確認',paid:'已付款',shipped:'已出貨',completed:'已完成',cancelled:'已取消'};
 const payments={paypal_invoice:'海外 PayPal 人工帳單',ecpay:'綠界信用卡',ecpay_twqr:'歐付寶 TWQR',bank:'銀行轉帳',card:'信用卡',linepay:'LINE Pay'};
 function node(tag,text,className){const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
+let couponLoad=0;
+async function loadCoupons(){
+ const accountId=member?.id,load=++couponLoad,status=$('memberCouponStatus'),list=$('memberCouponList'),button=$('refreshCoupons');
+ const current=()=>member?.id===accountId&&load===couponLoad;
+ button.disabled=true;
+ list.replaceChildren();
+ status.textContent='正在載入優惠券…';
+ try{
+  const {state,offers}=await api('/api/member/coupons');
+  if(!current())return;
+  status.textContent={
+   available:offers.some(o=>o.active)?'您目前有首購資格，結帳時會檢查收件電話。':'目前沒有開放的首購贈品優惠。',
+   reserved:'已有訂單保留首購資格。若該訂單取消或逾期，系統會重新判定。',
+   used:'您的首購贈品已領取。',
+   ineligible:'已有鋼筆購買紀錄，首購優惠不再適用。'
+  }[state];
+  for(const offer of offers){
+   const item=node('li','');
+   item.append(node('strong',offer.title),node('span',offer.description),node('span',offer.region==='TW'?'台灣收件':'海外收件','hint'));
+   if(!offer.active)item.append(node('span','活動暫停','hint'));
+   list.append(item);
+  }
+ }catch{if(current())status.textContent='無法載入優惠券，請重新整理。';}
+ finally{if(load===couponLoad)button.disabled=false;}
+}
+$('refreshCoupons').addEventListener('click',loadCoupons);
 function orderCard(order){
   const card=node('article','','order');
   if(order.payment==='paypal_invoice'&&order.status==='pending'){card.append(node('p',order.invoice?'帳單已由管理員記錄寄出：'+order.invoice.invoice_number+'；付款期限：'+order.invoice.due_date+'。請查閱 '+order.email+' 的帳單郵件。':'訂單已收到，待確認商品與運費後，另寄 PayPal 帳單至 '+order.email+'。','hint'),node('p','訂單尚未付款；付款狀態須由管理員核對。逾期由管理員確認，不會自動釋出庫存。','hint'));}

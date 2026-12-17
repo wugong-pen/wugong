@@ -199,19 +199,34 @@ test('manual members support editable profiles and purchases without creating lo
 });
 test('first pen gift settings are editable, region-safe, atomic and shared across campaigns',async()=>{
  const {sql,env,call}=setup();const settings=(await call('/api/admin/first-purchase')).data.settings;assert.equal(settings[0].description,'wugong 墨水一瓶');assert.equal(settings[1].description,'藏娥筆記本一本');
+ assert.equal((await call('/api/member/coupons','GET',undefined,'')).status,401);
+ const wallet=await call('/api/member/coupons','GET',undefined,'member');
+ assert.equal(wallet.status,200);
+ assert.equal(wallet.data.state,'available');
+ assert.deepEqual(wallet.data.offers.map(({region,active})=>[region,active]),[['TW',true],['overseas',true]]);
  for(const role of ['','member'])assert.equal((await call('/api/admin/first-purchase','POST',settings[0],role)).status,403);
  assert.equal((await call('/api/admin/first-purchase','POST',settings[0],'admin',{Origin:'https://evil.test'})).status,403);
  assert.equal((await call('/api/admin/first-purchase','POST',{...settings[1],kind:'ink'})).status,400);
  const p=sql.prepare("SELECT * FROM products WHERE category='pen' LIMIT 1").get(),items=[{id:p.sku,nib:p.variant,quantity:1}];
  const quote=await call('/api/checkout/quote','POST',{items,country:'TW'},'member');assert.equal(quote.status,200);assert.equal(quote.data.firstGift.kind,'ink');assert.equal((await call('/api/checkout/quote','POST',{items,country:'JP'},'member')).data.firstGift.kind,'other');
+ assert.equal(quote.data.firstGiftReason,'enterPhone');
+ assert.equal((await call('/api/checkout/quote','POST',{items},'member')).data.firstGiftReason,'country');
+ sql.exec(`INSERT INTO orders(order_number,items,status) VALUES ('INK-ONLY','[{"category":"ink"}]','completed'); INSERT INTO member_orders VALUES ('INK-ONLY','customer','TW','ink-only-history')`);
+ assert.equal((await call('/api/member/coupons','GET',undefined,'member')).data.state,'available');
+ assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',phone:'0900000000'},'member')).data.firstGift.kind,'ink');
  assert.equal(await firstGiftQuote(env,[{category:'ink'}],'customer','TW'),null);
  const changed={...settings[0],title:'春季首購',description:'限定墨水一瓶'};assert.equal((await call('/api/admin/first-purchase','POST',changed)).status,200);assert.equal((await call('/api/admin/first-purchase','POST',changed)).status,409);
+ const staleOrder={items,customer:{name:'顧客',phone:'0900000000',address:'地址',country:'TW'},payment:'bank',expectedTotal:quote.data.total,expectedFirstGift:quote.data.firstGiftKey};
+ assert.match((await call('/api/order','POST',staleOrder,'member',{'Idempotency-Key':'stale-first-gift-order'})).data.error,/首購贈品已變更/);
  const order={items,customer:{name:'顧客',phone:'0900000000',address:'地址',country:'TW'},payment:'bank',expectedTotal:quote.data.total};let created=await call('/api/order','POST',order,'member',{'Idempotency-Key':'first-gift-order-001'});assert.equal(created.status,200,JSON.stringify(created.data));const number=created.data.orderNumber;
  assert.match(sql.prepare('SELECT note FROM orders WHERE order_number=?').get(number).note,/限定墨水一瓶/);assert.equal((await call('/api/checkout/quote','POST',{items,country:'JP'},'member')).data.firstGift,null);
+ assert.equal((await call('/api/member/coupons','GET',undefined,'member')).data.state,'reserved');
+ assert.equal((await call('/api/checkout/quote','POST',{items,country:'JP'},'member')).data.firstGiftReason,'reserved');
  assert.equal((await call('/api/admin/order-management?order='+number)).data.gift.description,'首購贈品：限定墨水一瓶');
  assert.equal((await call('/api/admin/first-purchase','POST',{...changed,version:1,description:'另一瓶墨水'})).status,200);assert.equal(sql.prepare('SELECT description FROM first_purchase_gifts WHERE order_number=?').get(number).description,'限定墨水一瓶');
  sql.prepare("UPDATE checkout_reservations SET expires_at='2000-01-01' WHERE order_number=?").run(number);
  const retry=await call('/api/checkout/quote','POST',{items,country:'TW'},'member');assert.equal(retry.data.firstGift.description,'另一瓶墨水');
+ assert.equal((await call('/api/member/coupons','GET',undefined,'member')).data.state,'available');
  // Two orders quoted before either writes must not both claim the gift.
  const a=await firstGiftQuote(env,retry.data.items,'customer','TW'),b=await firstGiftQuote(env,retry.data.items,'customer','JP');
  const create=number=>[env.DB.prepare("INSERT INTO orders(order_number,items,status) VALUES (?,'[]','pending')").bind(number),...firstGiftStatements(env,number==='RACE-A'?a:b,'customer',number,'+886900000000')];await env.DB.batch(create('RACE-A'));await assert.rejects(()=>env.DB.batch(create('RACE-B')));assert.equal(sql.prepare("SELECT count(*) n FROM orders WHERE order_number='RACE-B'").get().n,0);

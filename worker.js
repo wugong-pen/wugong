@@ -5,7 +5,7 @@ import {listGuides,manageGuides} from './nib-guide-store.js';
 import {orderConversation,annualUnsubscribe,queueNewYearGreetings,queueNewYearPreview,memberEmailPayload,queueBuyerEmailPreviews,factoryDateForOrder,buyerNotificationStatement,shipmentNotification,notificationSchema,notificationStatement,drainNotifications,notificationStatus,queueTestNotification} from './order-notifications.js';
 import {readInvoice,manageInvoice} from './manual-invoice.js';
 import {shippingRegions,shippingQuote,shippingStatements,startStoreMap,storeMapReturn,selectedStore,storeStatements} from './shipping.js';
-import {firstGiftQuote,firstGiftStatements,firstSchema,giftPhone,giftNotice} from './first-purchase.js';
+import {firstGiftQuote,firstGiftDetails,firstGiftKey,firstGiftStatements,firstSchema,giftPhone,giftNotice,memberFirstGifts} from './first-purchase.js';
 import {readHomepage,manageHomepage} from './homepage-store.js';
 import {publicContent,manageContent} from './content-store.js';
 import {discountQuote,couponStatements} from './modules.js';
@@ -236,6 +236,10 @@ async function api(request,env,url,ctx) {
   if(path==='/api/cvs/start'&&method==='POST'){const m=await session(request,env);await rate(env,`cvs:${m.id}`,30);return json({success:true,...await startStoreMap(env,m,await body(request),url.origin)});}
   if(path==='/api/cvs/selection'&&method==='GET'){const m=await session(request,env);return json({success:true,store:await selectedStore(env,m,url.searchParams.get('token'))});}
   if(path==='/api/member'&&method==='GET') {const m=await session(request,env,false);return json({success:true,member:m?publicMember(m):null,emailAvailable:mailAvailable(env,url)});}
+  if(path==='/api/member/coupons'&&method==='GET'){
+    const m=await session(request,env);
+    return json({success:true,...await memberFirstGifts(env,m.id)});
+  }
   if(path==='/api/member/order-messages'){const m=await session(request,env);if(method!=='GET')await rate(env,'buyer-message:'+m.id,30);const result=await orderConversation(request,env,url,m,false,body);if(result.queued){const task=drainNotifications(env).catch(()=>console.error('Conversation email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;}return json(result);}
   if(path==='/api/member/newsletter'){const m=await session(request,env);return json({success:true,...await memberNewsletter(request,env,m,method==='POST'?await body(request):null)});}
   if(path==='/api/member/verify-email'&&method==='POST')return consumeEmailToken(request,env,'verify');
@@ -318,7 +322,7 @@ async function api(request,env,url,ctx) {
     if(!result.meta.changes)fail(409,'匯款期限已過或尚未取得匯款資料');
     return json({success:true,message:'已收到回報，待人工核對；回報不代表付款完成'});
   }
-  if(path==='/api/checkout/quote'&&method==='POST'){const m=await session(request,env);sandbox(env);await expireReservations(env);const d=await body(request),q=await discountQuote(env,await catalogQuote(env,d.items),d.coupon,m.id);await checkStock(env,q.items);if(d.country&&!COUNTRY_CODES.includes(d.country))fail(400,'請選擇收件國家');if(d.country&&d.country!=='TW'&&q.coupon?.gift_kind==='ink'&&q.coupon?.kind==='gift')fail(400,'墨水贈品僅寄送台灣');const firstGift=await firstGiftQuote(env,q.items,m.id,d.country,d.firstCoupon,d.phone);await shippingQuote(env,q,d.country);return json({success:true,...q,firstGift,giftNotice,coupon:q.coupon?.code||null});}
+  if(path==='/api/checkout/quote'&&method==='POST'){const m=await session(request,env);sandbox(env);await expireReservations(env);const d=await body(request),q=await discountQuote(env,await catalogQuote(env,d.items),d.coupon,m.id);await checkStock(env,q.items);if(d.country&&!COUNTRY_CODES.includes(d.country))fail(400,'請選擇收件國家');if(d.country&&d.country!=='TW'&&q.coupon?.gift_kind==='ink'&&q.coupon?.kind==='gift')fail(400,'墨水贈品僅寄送台灣');const {gift:firstGift,reason:firstGiftReason}=await firstGiftDetails(env,q.items,m.id,d.country,d.firstCoupon,d.phone);await shippingQuote(env,q,d.country);return json({success:true,...q,firstGift,firstGiftReason,firstGiftKey:firstGiftKey(firstGift),giftNotice,coupon:q.coupon?.code||null});}
   if(path==='/api/payments/ecpay/start'&&method==='POST'){
     const m=await session(request,env);sandbox(env);const data=await body(request);
     const order=await env.DB.prepare('SELECT o.* FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?').bind(text(data.orderNumber,60,'訂單編號'),m.id).first();
@@ -346,6 +350,7 @@ async function api(request,env,url,ctx) {
     if(manual&&total-q.shippingFee<=20000)fail(400,'請使用超商地圖選店');
     if(c.country!=='TW'&&(items.some(i=>i.category==='ink')||q.coupon?.kind==='gift'&&q.coupon.gift_kind==='ink'))fail(400,'墨水（含贈品）僅寄送台灣，請移除墨水商品或更換優惠券後再結帳');
     const firstGift=await firstGiftQuote(env,items,m.id,c.country,order.firstCoupon,phone);if(firstGift?.kind==='ink'&&c.country!=='TW')fail(400,'墨水贈品僅寄送台灣');
+    if(order.expectedFirstGift!==undefined&&order.expectedFirstGift!==firstGiftKey(firstGift))fail(409,'首購贈品已變更，請重新確認結帳內容');
     const shipping=store?store.brand+' 超商取貨（已付款後寄出／門市不收款）':manual?manualBrand+' 超商取貨（高額訂單／請聯絡買家確認門市／管理員人工寄出／門市不收款）':c.country==='TW'?(total-q.shippingFee>20000?'郵局包裹':'宅配'):'海外郵寄／快遞',payment=text(order.payment,30,'付款方式'),note=text(order.note??'',1000,'備註',false);
     if(methods(env,c.country)[payment]!==true)fail(400,'此付款方式尚未設定或不適用收件國家');
     if(payment==='ecpay_twqr'&&(total<6||total>49999))fail(400,'TWQR 單筆限 NT$6～49,999，請改用其他付款方式');
