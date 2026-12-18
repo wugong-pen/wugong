@@ -1,5 +1,8 @@
 // Reviewed storefront copy. Exact matches only; never modify submitted values.
 export const translations = {
+  "官方社群": "Official Social Channels",
+  "LINE 官方": "Official LINE Account",
+  "筆聚": "Pen Meetups",
   "商店：吾鋼企業社｜負責人：陳冠維｜統一編號：70740372": "Operator: 吾鋼企業社 | Representative: 陳冠維 | Business registration number: 70740372",
   "營業地址：高雄市鳳山區南正二路64巷11號": "Business address: No. 11, Lane 64, Nanzheng 2nd Road, Fengshan District, Kaohsiung City, Taiwan",
   "客服採 Email／LINE，服務時段 星期一至星期五 08:30–17:30（台灣時間）。": "Customer service: Email / LINE, Monday–Friday 08:30–17:30 Taiwan time (UTC+8).",
