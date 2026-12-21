@@ -28,6 +28,15 @@ export async function manageModules(request,env,url,m,body){
  const shipping=await manageShipping(request,env,url,m,body);if(shipping!==null)return shipping;
  const first=await manageFirstGift(request,env,url,m,body);if(first!==null)return first;
  const path=url.pathname,method=request.method;
+ if(path==='/api/admin/brand-setup'&&method==='POST'){
+  const existing=await env.DB.prepare('SELECT id FROM categories WHERE id=? AND parent IS NULL').bind('mellowisle').first();
+  if(!existing&&await env.DB.prepare('SELECT id FROM categories WHERE id=?').bind('mellowisle').first())fail(409,'旅鼠宅工坊分類代碼已被使用');
+  await env.DB.batch([
+   env.DB.prepare('INSERT OR IGNORE INTO categories(id,name,parent,kind) VALUES (?,?,NULL,NULL)').bind('mellowisle','旅鼠宅工坊'),
+   env.DB.prepare('INSERT OR IGNORE INTO categories(id,name,parent,kind) VALUES (?,?,?,?)').bind('mellowisle-pens','精選鋼筆','mellowisle','pen'),
+   env.DB.prepare('INSERT OR IGNORE INTO categories(id,name,parent,kind) VALUES (?,?,?,?)').bind('mellowisle-collaborations','名家聯名','mellowisle','pen')
+  ]);return{};
+ }
  if(path==='/api/admin/categories'){
   if(method==='GET')return{categories:(await env.DB.prepare('SELECT * FROM categories ORDER BY parent,name').all()).results};
   if(method==='POST'){

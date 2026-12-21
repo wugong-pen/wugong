@@ -439,3 +439,19 @@ test('nib guide validates fields, photos, pagination and transactional audit',as
  assert.equal((await call('/api/admin/nib-guides','POST',{...saved,status:'archived'})).status,500);
  assert.equal((await call('/api/nib-guides','GET',undefined,'')).data.entries.length,1);sql.close();
 });
+
+
+test('brand setup is authorized and idempotent; admin brand filter precedes pagination',async()=>{
+ const {sql,call}=setup();
+ assert.equal((await call('/api/admin/brand-setup','POST',{},'member')).status,403);
+ assert.equal((await call('/api/admin/brand-setup','POST',{})).status,200);
+ assert.equal((await call('/api/admin/brand-setup','POST',{})).status,200);
+ const cats=(await call('/api/categories','GET',undefined,'')).data.categories;
+ assert.equal(cats.filter(c=>c.id==='mellowisle'||c.parent==='mellowisle').length,3);
+ const base={name:'品牌測試筆',variant:'單尖',category:'pen',price:500,active:1,images:[],version:0};
+ for(const [sku,category_id] of [['brand-w','wugong-traditional'],['brand-c','change-notebooks'],['brand-m','mellowisle-pens'],['brand-m2','mellowisle-collaborations'],['brand-u','']]){const p={...base,sku,family:sku,category_id};assert.equal((await call('/api/admin/product','POST',p)).status,200);}
+ for(const [brand,expected] of [['wugong',['brand-w']],['change',['brand-c']],['mellowisle',['brand-m','brand-m2']],['unclassified',['brand-u']]]){const r=await call('/api/admin/products?'+new URLSearchParams({q:'品牌測試筆',brand}));assert.equal(r.status,200);assert.deepEqual(r.data.products.map(p=>p.sku).sort(),expected);}
+ assert.equal((await call('/api/catalog?category=mellowisle-pens','GET',undefined,'')).data.products[0].sku,'brand-m');
+ assert.equal((await call('/api/catalog?category=mellowisle-collaborations','GET',undefined,'')).data.products[0].sku,'brand-m2');
+ assert.equal((await call('/api/admin/products?brand=mellowisle','GET',undefined,'member')).status,403);sql.close();
+});

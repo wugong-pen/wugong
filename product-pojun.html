@@ -270,6 +270,7 @@ nav a:hover{
 
 </style>
 <link rel="stylesheet" href="/responsive.css">
+<script type="module" src="/cart-toast.js"></script>
 </head>
 
 <body>
@@ -554,7 +555,8 @@ function addToCart(){
         JSON.stringify(cart)
     );
 
-    document.getElementById("cartFeedback").textContent = "已加入購物車，可繼續選購或查看購物車。";
+    document.getElementById("cartFeedback").textContent = "";
+    globalThis.showCartToast();
 }
 
 </script>

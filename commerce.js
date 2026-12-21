@@ -85,7 +85,8 @@ export async function manageCommerce(request,env,url,m,body){
  if(path==='/api/admin/images'&&method==='POST')return upload(request,env);
  if(path==='/api/admin/products'&&method==='GET'){
   await englishSchema(env);
-  const r=await rows(env,"SELECT p.*,(SELECT category_id FROM product_categories WHERE sku=p.sku) AS category_id,i.available,i.sold"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE (p.name LIKE ? ESCAPE '\\' OR p.sku LIKE ? ESCAPE '\\') ORDER BY p.updated_at DESC,p.sku LIMIT 21 OFFSET ?",pattern(url),pattern(url),(page(url)-1)*20);return{products:await Promise.all(r.slice(0,20).map(async p=>({...publicProduct(await bundleAvailability(env,p)),active:p.active,sold:p.sold}))),hasMore:r.length>20};
+  const brand=str(url.searchParams.get('brand')||'',100),filter=brand==='unclassified'?' AND NOT EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND c.parent IS NOT NULL)':brand?' AND EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND c.parent=?)':'';
+  const r=await rows(env,"SELECT p.*,(SELECT category_id FROM product_categories WHERE sku=p.sku) AS category_id,i.available,i.sold"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE (p.name LIKE ? ESCAPE '\\' OR p.sku LIKE ? ESCAPE '\\')"+filter+" ORDER BY p.updated_at DESC,p.sku LIMIT 21 OFFSET ?",pattern(url),pattern(url),...(brand&&brand!=='unclassified'?[brand]:[]),(page(url)-1)*20);return{products:await Promise.all(r.slice(0,20).map(async p=>({...publicProduct(await bundleAvailability(env,p)),active:p.active,sold:p.sold}))),hasMore:r.length>20};
  }
  if(path==='/api/admin/product'&&method==='POST'){
   await englishSchema(env);

@@ -171,3 +171,5 @@
 #shop[data-active-brand="wugong"] [data-shop-brand="wugong"],
 #shop[data-active-brand="change"] [data-shop-brand="change"],
 #shop[data-active-brand="mellowisle"] [data-shop-brand="mellowisle"] { display: block !important; }
+
+.workshop-product-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),320px));justify-content:center;gap:20px;margin:24px auto}.workshop-product{display:block;border:1px solid #716347;padding:16px;background:#171717;text-align:left}.workshop-product img{width:100%;aspect-ratio:4/3;object-fit:contain}.workshop-product h3{font-size:20px;overflow-wrap:anywhere}.workshop-product p{color:#d7b36a}.workshop-product:hover{border-color:#d7b36a}#workshop-pagination{align-items:center}#workshop-pagination[hidden]{display:none}#workshop-pagination button{background:#222;color:#f5f1e8;border:1px solid #716347;padding:10px 16px}#workshop-pagination button:disabled{opacity:.5}

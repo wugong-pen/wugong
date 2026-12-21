@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/brand-shop.css">
   <link rel="stylesheet" href="/i18n.css">
   <script type="module" src="/i18n.js"></script>
+<script type="module" src="/mellowisle-catalog.js"></script>
 </head>
 <body class="brand-shop-page">
   <header class="brand-shop-header">
@@ -28,7 +29,9 @@
     </nav>
     <section class="workshop-section">
       <h2>精選鋼筆</h2>
-      <p>此分類目前沒有上架商品。</p>
+      <p id="workshop-status" role="status">正在讀取商品…</p>
+      <div id="workshop-products" class="workshop-product-grid" data-category="mellowisle-pens"></div>
+      <nav id="workshop-pagination" class="brand-nav" aria-label="商品分頁" hidden><button id="workshop-prev">上一頁</button><span id="workshop-page"></span><button id="workshop-next">下一頁</button></nav>
     </section>
   </main>
 </body>

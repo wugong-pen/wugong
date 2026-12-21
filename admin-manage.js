@@ -6,7 +6,15 @@ export async function init({api,node,message}){
  if(await (await import('./admin-content.js')).init({api,node,message}))return;
  if(await (await import('./admin-homepage.js')).init({api,node,message}))return;
  if(await (await import('./admin-modules.js')).init({api,node,message}))return;
- const $=id=>document.getElementById(id),view=$('manage-view'),editor=$('editor'),section=new URLSearchParams(location.search).get('section')||'products';let page=1,query='',busy=false;
+ const $=id=>document.getElementById(id),view=$('manage-view'),editor=$('editor'),section=new URLSearchParams(location.search).get('section')||'products';let page=1,query='',busy=false,brand='',brandCategories=[],loadGeneration=0;
+ if(section==='products'){
+  let cats=(await api('/api/admin/categories')).categories;
+  if(!['mellowisle','mellowisle-pens','mellowisle-collaborations'].every(id=>cats.some(c=>c.id===id))){await api('/api/admin/brand-setup','POST',{});cats=(await api('/api/admin/categories')).categories;}
+  brandCategories=cats;
+ }
+ const brandName=id=>({'wugong':'吾鋼 WUGONG','change':"藏娥 Chang’e",'mellowisle':'旅鼠宅工坊'})[id]||brandCategories.find(c=>c.id===id)?.name||'未歸類';
+ const productBrand=p=>brandName(brandCategories.find(c=>c.id===p.category_id)?.parent);
+ const newProduct=()=>{const preferred={wugong:'wugong-traditional',change:'change-notebooks',mellowisle:'mellowisle-pens'}[brand];const cat=brandCategories.find(c=>c.id===preferred&&c.parent===brand)||brandCategories.find(c=>c.parent===brand);return product(cat?{sku:'item-'+crypto.randomUUID().slice(0,12),family:'',name:'',variant:cat.kind==='pen'?'':'標準',price:1,category:cat.kind,category_id:cat.id,description:'',active:0,images:[],version:0}:undefined).catch(e=>message(e.message));};
  const titles={products:'商品管理',stock:'庫存管理',members:'會員管理',audit:'操作紀錄'};$('heading').textContent=titles[section]||'商品管理';
  const button=(text,fn,cls='')=>{const b=node('button',text);b.type='button';b.className=cls;b.onclick=fn;return b;};
  function field(form,label,value='',type='text'){const wrap=node('div'),id='f-'+crypto.randomUUID(),l=node('label',label);l.htmlFor=id;const input=node(type==='textarea'?'textarea':'input');input.id=id;if(type!=='textarea')input.type=type;input.value=value??'';wrap.append(l,input);form.append(wrap);return input;}
@@ -22,7 +30,7 @@ export async function init({api,node,message}){
   const price=field(grid,'售價（新台幣整數）',p.price,'number');price.min=1;price.max=10000000;price.required=true;
   const categories=(await api('/api/admin/categories')).categories;
   const choices=categories.filter(c=>c.parent).map(c=>[c.id,(categories.find(b=>b.id===c.parent)?.name||'')+'／'+c.name]);
-  const category=select(grid,'商品分類',p.category_id||p.category,[['pen','未歸類／手工鋼筆'],['ink','未歸類／手工墨水'],['craft','未歸類／其他商品'],...choices]);
+  const category=select(grid,'品牌／商品分類',p.category_id||p.category,[['pen','未歸類／手工鋼筆'],['ink','未歸類／手工墨水'],['craft','未歸類／其他商品'],...choices]);
   const kind=()=>categories.find(c=>c.id===category.value)?.kind||category.value;
   category.onchange=()=>{const old=variant.parentElement;const holder=node('div');old.replaceWith(holder);variant=kind()==='pen'?select(holder,'可搭配尖型','',nibs.filter(n=>n.active).map(n=>[n.name,n.name])):field(holder,'規格','標準');variant.required=true;};
   const active=select(grid,'販售狀態',String(p.active),[['0','下架／草稿'],['1','上架']]);
@@ -40,11 +48,17 @@ export async function init({api,node,message}){
  }
  function stock(p){const f=form(p.name+'／'+p.variant);f.append(node('p',`目前可售 ${p.available} 件；累計售出 ${p.sold} 件。已被訂單保留的數量不包含在可售庫存。`));const delta=field(f,'增減數量（入庫填正數，盤損填負數）','','number');delta.min=-100000;delta.max=100000;delta.required=true;const reason=field(f,'異動原因','','textarea');reason.required=true;reason.maxLength=500;const save=node('button','確認庫存異動');save.type='submit';f.append(save);f.onsubmit=e=>{e.preventDefault();action(f,async()=>{await api('/api/admin/stock','POST',{sku:p.sku,expected:p.available,delta:Number(delta.value),reason:reason.value});editor.replaceChildren();await load();message('庫存已更新並記錄異動原因。');});};}
  async function member(m){return showMember({api,node,message,editor,m,onStatusSaved:async()=>{editor.replaceChildren();await load();}});}
- async function load(){message('正在讀取…');view.replaceChildren();const search=node('form');search.className='search-form';const input=node('input');input.placeholder=section==='members'?'搜尋姓名或信箱':'搜尋商品名稱或代碼';input.value=query;input.maxLength=100;const submit=node('button','搜尋');submit.type='submit';if(section!=='audit'){search.append(input,submit);search.onsubmit=e=>{e.preventDefault();query=input.value;page=1;load().catch(e=>message(e.message));};view.append(search);}if(section==='members')view.append(button('＋ 手動新增會員',()=>newMember({api,node,message,editor,onStatusSaved:async()=>{await load();}})));if(section==='products')view.append(button('＋ 新增商品',()=>product()));
-  const endpoint=section==='members'?'members':section==='audit'?'audit':'products';const d=await api('/api/admin/'+endpoint+'?'+new URLSearchParams({q:query,page}));
-  if(endpoint==='products')table(['商品／規格','代碼','售價','狀態','可售','已售','操作'],d.products,p=>[p.name+'\n'+p.variant,p.sku,'NT$ '+p.price.toLocaleString(),p.active?'上架':'下架',p.available,p.sold,button(section==='stock'?'調整庫存':'編輯',()=>section==='stock'?stock(p):product(p))]);
+ async function load(){const generation=++loadGeneration;message('正在讀取…');view.replaceChildren();if(section==='products'){
+ const tabs=node('nav');tabs.className='product-brand-tabs';tabs.setAttribute('aria-label','商品品牌');
+ const ids=['wugong','change','mellowisle',...brandCategories.filter(c=>!c.parent&&!['wugong','change','mellowisle'].includes(c.id)).map(c=>c.id)];
+ for(const id of ['',...ids,'unclassified']){const label=id===''?'全部商品':id==='unclassified'?'未歸類':brandName(id);const b=button(label,()=>{brand=id;page=1;load().catch(e=>message(e.message));});b.setAttribute('aria-pressed',String(brand===id));tabs.append(b);}view.append(tabs);}
+ const search=node('form');search.className='search-form';const input=node('input');input.placeholder=section==='members'?'搜尋姓名或信箱':'搜尋商品名稱或代碼';input.value=query;input.maxLength=100;const submit=node('button','搜尋');submit.type='submit';if(section!=='audit'){search.append(input,submit);search.onsubmit=e=>{e.preventDefault();query=input.value;page=1;load().catch(e=>message(e.message));};view.append(search);}if(section==='members')view.append(button('＋ 手動新增會員',()=>newMember({api,node,message,editor,onStatusSaved:async()=>{await load();}})));if(section==='products')view.append(button('＋ 新增商品',newProduct));
+  const endpoint=section==='members'?'members':section==='audit'?'audit':'products';const d=await api('/api/admin/'+endpoint+'?'+new URLSearchParams({q:query,page,...(section==='products'&&brand?{brand}:{})}));
+  if(generation!==loadGeneration)return;
+  if(endpoint==='products')table(['商品／規格',...(section==='products'?['品牌／分類']:[]),'代碼','售價','狀態','可售','已售','操作'],d.products,p=>[p.name+'\n'+p.variant,...(section==='products'?[productBrand(p)+'／'+(brandCategories.find(c=>c.id===p.category_id)?.name||'未歸類')]:[]),p.sku,'NT$ '+p.price.toLocaleString(),p.active?'上架':'下架',p.available,p.sold,button(section==='stock'?'調整庫存':'編輯',()=>section==='stock'?stock(p):product(p))]);
   else if(endpoint==='members')table(['姓名','信箱','國家','狀態','購買紀錄','操作'],d.members,m=>[button(m.name,()=>member(m).catch(e=>message(e.message)),'member-name'),m.email,m.country,m.offline?'手動建檔':m.active?'啟用':'停用','網站 '+m.order_count+'／手動 '+m.manual_count,button('查看／管理',()=>member(m).catch(e=>message(e.message)))]);
   else table(['時間','操作','對象','異動前 → 後','原因'],d.records,r=>[new Date(r.created_at).toLocaleString('zh-TW'),({'coupon.first-code':'首購專用券新增／修改','coupon.first-purchase':'首購優惠券設定','member.create':'手動新增會員','member.profile':'基本資料／購買紀錄','member.service':'會員編號／保固','content.create':'新增內容','content.update':'更新內容','homepage.update':'首頁編輯','product.create':'新增商品','product.update':'編輯商品','stock.adjust':'庫存異動','member.status':'會員狀態','order.notes':'訂單備註'})[r.action]||r.action,r.target,r.before_value+' → '+r.after_value,r.reason]);
+  if(section==='products'&&!d.products.length)view.append(node('p','此品牌目前沒有符合條件的商品。'));
   const nav=node('div');nav.className='toolbar';const prev=button('上一頁',()=>{page--;load().catch(e=>message(e.message));}),next=button('下一頁',()=>{page++;load().catch(e=>message(e.message));});prev.disabled=page===1;next.disabled=!d.hasMore;nav.append(prev,node('span','第 '+page+' 頁'),next);view.append(nav);message('');
  }await load();
 }

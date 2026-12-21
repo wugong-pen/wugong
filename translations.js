@@ -259,6 +259,7 @@ export const dynamicTranslations = {
   "購物車資料無法讀取": "Unable to read your cart",
   "購物車內的數量已超過目前可售庫存": "The quantity in your cart exceeds available stock",
   "已加入購物車。": "Added to cart.",
+  "已加入購物車": "Added to cart",
   "待確認運費": "Shipping to be confirmed",
   "運費：NT$": "Shipping: NT$",
   "購物車目前沒有商品。": "Your cart is empty.",

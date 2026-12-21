@@ -1,3 +1,4 @@
+import {showCartToast} from './cart-toast.js';
 const addButton=document.querySelector('.cart-button');
 addButton.addEventListener('click',()=>{
  const feedback=document.getElementById('cartFeedback');
@@ -14,7 +15,7 @@ addButton.addEventListener('click',()=>{
   const existing=cart.find(item=>item.id===id&&item.nib===nib);
   if(existing)existing.quantity+=quantity;else cart.push({id,product,price,quantity,nib,image});
   localStorage.setItem('wugongCart',JSON.stringify(cart));
-  feedback.textContent='已加入購物車，可繼續選購或查看購物車。';
+  feedback.textContent='';showCartToast();
  }catch{
   feedback.textContent='暫時無法加入購物車，請確認瀏覽器允許儲存網站資料後再試。';
  }
