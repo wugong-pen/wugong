@@ -4,7 +4,7 @@ img,video{max-width:100%}
 header{gap:16px}
 header a{display:inline-flex;align-items:center;min-height:44px}
 button,input,select,textarea{font:inherit}
-input,select,textarea{max-width:100%;min-width:0;font-size:16px}
+input,select,textarea{max-width:100%;min-width:0;font-size:20px}
 button,select,.btn,.cart-button,.add-cart{min-height:44px}
 button,a,input,select,textarea,summary{touch-action:manipulation}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #d7b36a;outline-offset:4px}
@@ -25,8 +25,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #d7
 @media(max-width:1100px){
   .home-page header{padding:12px 5%;flex-wrap:wrap;gap:8px 16px}
   .home-page .brand img{width:44px;height:44px}
-  .home-page .brand-name{font-size:18px}
-  .home-page .menu-toggle{display:block;margin-left:auto;padding:8px 16px;background:transparent;border:1px solid #a58b5a;color:#eee;font-size:16px;cursor:pointer}
+  .home-page .brand-name{font-size:22px}
+  .home-page .menu-toggle{display:block;margin-left:auto;padding:8px 16px;background:transparent;border:1px solid #a58b5a;color:#eee;font-size:20px;cursor:pointer}
   .home-page #site-nav{display:none;width:100%;gap:4px 16px;flex-wrap:wrap;max-height:60dvh;overflow:auto;padding:8px 0}
   .home-page #site-nav.is-open{display:flex}
   .home-page #site-nav a{display:inline-flex;min-height:44px;padding:4px 8px}
@@ -41,8 +41,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #d7
   .order-box{position:static}
 }
 @media(max-width:600px){
-  .home-page .hero h1{font-size:clamp(36px,10vw,58px);letter-spacing:4px}
-  .home-page .hero p{font-size:16px}
+  .home-page .hero h1{font-size:clamp(44px,12.22vw,71px);letter-spacing:4px}
+  .home-page .hero p{font-size:20px}
   .container{padding:30px 16px 50px}
   .two-col{grid-template-columns:minmax(0,1fr)}
   .order-box{padding:16px}
@@ -51,13 +51,17 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #d7
   .order-item> :last-child{grid-column:2;justify-self:start}
   .cart-item{grid-template-columns:72px minmax(0,1fr);gap:14px}
   .cart-item img{width:72px;height:72px}
-  .item-name{font-size:17px}
+  .item-name{font-size:21px}
   .item-subtotal{grid-column:2;white-space:normal}
   .summary-row{gap:12px;flex-wrap:wrap}
   .remove-btn{min-height:44px}
-  .product-info h1{font-size:26px}
+  .product-info h1{font-size:32px}
   .home-page .cart-drawer{padding:20px 16px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 
-.collection-group{padding:24px 0;text-align:left}.collection-group>h3{font-size:26px;margin-bottom:20px}.collection-showcase{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px;margin-bottom:20px}.collection-showcase .card{min-width:0;display:flex;flex-direction:column;gap:16px}.collection-showcase img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#111}.collection-showcase h4{font-size:24px}.collection-showcase p{white-space:pre-wrap;overflow-wrap:anywhere}.collection-showcase .btn{margin-top:auto;align-self:flex-start}
+.collection-group{padding:24px 0;text-align:left}.collection-group>h3{font-size:32px;margin-bottom:20px}.collection-showcase{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px;margin-bottom:20px}.collection-showcase .card{min-width:0;display:flex;flex-direction:column;gap:16px}.collection-showcase img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#111}.collection-showcase h4{font-size:29px}.collection-showcase p{white-space:pre-wrap;overflow-wrap:anywhere}.collection-showcase .btn{margin-top:auto;align-self:flex-start}
+
+/* Larger type on legacy storefront pages as well. */
+html { font-size: 20px; }
+body { overflow-wrap: break-word; }

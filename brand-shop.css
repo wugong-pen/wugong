@@ -2,7 +2,7 @@
   margin: 0;
   background: #111;
   color: #f5f1e8;
-  font: 16px/1.6 "Noto Sans TC", Arial, sans-serif;
+  font: 20px/1.6 "Noto Sans TC", Arial, sans-serif;
 }
 
 .brand-shop-page a {
@@ -26,7 +26,7 @@
 .brand-shop-header > a:first-child {
   margin-right: auto;
   color: #d7b36a;
-  font: 20px Georgia, serif;
+  font: 24px Georgia, serif;
   letter-spacing: 3px;
 }
 
@@ -37,7 +37,7 @@
 
 .brand-shop-main h1 {
   margin: 0 0 28px;
-  font-size: clamp(28px, 6vw, 44px);
+  font-size: clamp(34px, 7.33vw, 54px);
 }
 
 .brand-nav {
