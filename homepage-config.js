@@ -49,8 +49,8 @@ export function applyHomepage(config,root=document){
   const textTarget=id==='shopTitle'?(el.querySelector('#shop-title-wugong')||el):el;
   textTarget.textContent=id==='shopTitle'&&['線上商店','品牌專區'].includes(t.text)?'吾鋼 wugong':id==='shopKicker'&&['ONLINE SHOP','線上商店'].includes(t.text.trim().toUpperCase())?'OUR BRANDS':t.text;
   const baseSize=Math.min(120,Math.max(t.size, id.endsWith('Kicker')||id==='kicker'?16:id==='description'||id==='story'||id==='craft'?20:id==='button'?18: t.size));
-  const size=Math.round(baseSize*22/18);
+  const size=Math.round(baseSize*20/18);
   el.style.setProperty('--home-scaled-size', `${size}px`);
-  el.style.fontSize=size>24?`clamp(${Math.max(20,Math.round(size*.65))}px,${size/12}vw,${size}px)`:`${size}px`;el.style.color=t.color;el.style.fontFamily=fonts[t.font];el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
+  el.style.fontSize=size>22?`clamp(${Math.max(18,Math.round(size*.65))}px,${size/12}vw,${size}px)`:`${size}px`;el.style.color=t.color;el.style.fontFamily=fonts[t.font];el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
  root.querySelector('#home .btn').style.borderColor=c.texts.button.color;
 }

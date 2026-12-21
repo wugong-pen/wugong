@@ -1,54 +1,54 @@
-.language-switch{display:inline-flex;gap:2px;align-items:center;flex-shrink:0;border:1px solid #a58b5a;border-radius:6px;padding:2px;margin-left:auto;background:#191917}.language-switch button{width:auto!important;min-height:40px;padding:6px 10px!important;margin:0!important;border:0!important;border-radius:3px;background:transparent;color:#eee;font:17px/1.3 sans-serif;cursor:pointer;letter-spacing:0}.language-switch button[aria-pressed=true]{background:#d7b36a;color:#171713}.language-switch button:focus-visible{outline:2px solid #fff;outline-offset:2px}header{flex-wrap:wrap;gap:12px}html[lang=en] p,html[lang=en] li{overflow-wrap:break-word}html[lang=en] .hero h2{letter-spacing:1px}.home-page .language-switch{margin-left:0}@media(max-width:1100px){.home-page .language-switch{order:0}.home-page #site-nav{order:2}.home-page .menu-toggle{padding:8px}.language-switch button{font-size:16px;padding:6px 8px!important}}@media(max-width:480px){.home-page header{gap:8px}.home-page .brand{margin-right:auto}.home-page .menu-toggle{margin-left:0}.home-page .language-switch{margin-left:0}html[lang=en] .contents a{line-height:1.5}header nav{flex-wrap:wrap}}
+.language-switch{display:inline-flex;gap:2px;align-items:center;flex-shrink:0;border:1px solid #a58b5a;border-radius:6px;padding:2px;margin-left:auto;background:#191917}.language-switch button{width:auto!important;min-height:40px;padding:6px 10px!important;margin:0!important;border:0!important;border-radius:3px;background:transparent;color:#eee;font:15px/1.3 sans-serif;cursor:pointer;letter-spacing:0}.language-switch button[aria-pressed=true]{background:#d7b36a;color:#171713}.language-switch button:focus-visible{outline:2px solid #fff;outline-offset:2px}header{flex-wrap:wrap;gap:12px}html[lang=en] p,html[lang=en] li{overflow-wrap:break-word}html[lang=en] .hero h2{letter-spacing:1px}.home-page .language-switch{margin-left:0}@media(max-width:1100px){.home-page .language-switch{order:0}.home-page #site-nav{order:2}.home-page .menu-toggle{padding:8px}.language-switch button{font-size:15px;padding:6px 8px!important}}@media(max-width:480px){.home-page header{gap:8px}.home-page .brand{margin-right:auto}.home-page .menu-toggle{margin-left:0}.home-page .language-switch{margin-left:0}html[lang=en] .contents a{line-height:1.5}header nav{flex-wrap:wrap}}
 
 /* Public storefront readability; admin pages do not load this stylesheet. */
-body { font-size: 22px; }
-body header nav, .home-page #site-nav { font-size: 22px; }
+body { font-size: 20px; }
+body header nav, .home-page #site-nav { font-size: 20px; }
 .home-page #site-nav { gap: 16px; flex-wrap: wrap; }
 .home-page #site-nav a { white-space: nowrap; }
 @media (min-width: 1101px) and (max-width: 1450px) {
   .home-page header { padding-inline: 3%; gap: 10px; }
   .home-page #site-nav { gap: 9px; }
 }
-.home-page .hero p, .home-page .intro-wrap, .home-page .craft p { font-size: max(24px, 1em); }
-.home-page .section-title small { font-size: 20px; }
-.home-page .brand-nav, .brand-categories, .social-links, .home-page .btn { font-size: 22px; }
-.home-page .section-title h2 { font-size: clamp(37px, 3.67vw, 51px); }
-body .hint, body .item-option, body .cart-item-option, body .eyebrow, .content-article figcaption { font-size: 20px; }
-body label, body input, body select, body textarea { font-size: 22px; }
-.language-switch button { font-size: 20px; }
+.home-page .hero p, .home-page .intro-wrap, .home-page .craft p { font-size: max(22px, 1em); }
+.home-page .section-title small { font-size: 18px; }
+.home-page .brand-nav, .brand-categories, .social-links, .home-page .btn { font-size: 20px; }
+.home-page .section-title h2 { font-size: clamp(34px, 3.34vw, 46px); }
+body .hint, body .item-option, body .cart-item-option, body .eyebrow, .content-article figcaption { font-size: 18px; }
+body label, body input, body select, body textarea { font-size: 20px; }
+.language-switch button { font-size: 18px; }
 @media (max-width: 1100px) { .home-page #site-nav { gap: 4px 12px; } }
 @media (max-width: 600px) {
-  body { font-size: 21px; }
-  .home-page .brand-nav, .brand-categories, .social-links { font-size: 21px; }
-  .home-page .hero p { font-size: 22px; }
-  .language-switch button { font-size: 17px; }
+  body { font-size: 19px; }
+  .home-page .brand-nav, .brand-categories, .social-links { font-size: 19px; }
+  .home-page .hero p { font-size: 20px; }
+  .language-switch button { font-size: 15px; }
 }
 
 /* Scale public pages that reuse administrative component styles, without changing admin.css or manage.css. */
-:root { font-size: 20px; }
-body[data-page="shop"] h1, body[data-page="product"] h1, #content-heading { font-size: 34px; }
-.store-card h2 { font-size: 24px; line-height: 1.4; overflow-wrap: anywhere; }
-#product-price { font-size: 32px; }
+:root { font-size: 18px; }
+body[data-page="shop"] h1, body[data-page="product"] h1, #content-heading { font-size: 31px; }
+.store-card h2 { font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
+#product-price { font-size: 29px; }
 .product-layout > * { min-width: 0; overflow-wrap: anywhere; }
-.content-card h2 { font-size: 28px; }
-.content-card p:first-child { font-size: 16px; }
-.content-article h1 { font-size: clamp(34px, 6.11vw, 54px); }
-.content-summary { font-size: 24px; }
-.content-paragraph { font-size: 22px; }
-body .conversation-message time { font-size: 15px; }
-body .order-conversation form > p { font-size: 16px; }
+.content-card h2 { font-size: 25px; }
+.content-card p:first-child { font-size: 15px; }
+.content-article h1 { font-size: clamp(31px, 5.55vw, 49px); }
+.content-summary { font-size: 22px; }
+.content-paragraph { font-size: 20px; }
+body .conversation-message time { font-size: 14px; }
+body .order-conversation form > p { font-size: 15px; }
 header > a { overflow-wrap: anywhere; }
-.home-page #site-nav { font-size: 22px; }
-.home-page .brand-name { font-size: 22px; }
-.home-page .language-switch button { font-size: 16px; }
-.home-page .cart-count { font-size: 15px; }
+.home-page #site-nav { font-size: 20px; }
+.home-page .brand-name { font-size: 20px; }
+.home-page .language-switch button { font-size: 15px; }
+.home-page .cart-count { font-size: 14px; }
 button, input, select, textarea { max-width: 100%; }
 .social-links a { min-width: 0; }
 @media (max-width: 600px) {
-  .home-page #home h1 { font-size: min(var(--home-scaled-size, 117px), clamp(42px, 12vw, 67px)) !important; letter-spacing: 4px; }
-  .home-page #home h2 { font-size: min(var(--home-scaled-size, 44px), clamp(26px, 7vw, 44px)) !important; }
-  .home-page #home p { font-size: min(var(--home-scaled-size, 24px), 22px) !important; }
-  .home-page .brand-name { font-size: 18px; }
-  .home-page .language-switch button { font-size: 14px; }
+  .home-page #home h1 { font-size: min(var(--home-scaled-size, 106px), clamp(38px, 10.91vw, 61px)) !important; letter-spacing: 4px; }
+  .home-page #home h2 { font-size: min(var(--home-scaled-size, 40px), clamp(24px, 6.36vw, 40px)) !important; }
+  .home-page #home p { font-size: min(var(--home-scaled-size, 22px), 20px) !important; }
+  .home-page .brand-name { font-size: 16px; }
+  .home-page .language-switch button { font-size: 13px; }
   .search-form > * { max-width: 100%; min-width: 0; }
 }
