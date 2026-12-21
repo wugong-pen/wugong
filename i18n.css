@@ -2,8 +2,13 @@
 
 /* Public storefront readability; admin pages do not load this stylesheet. */
 body { font-size: 18px; }
-body header nav, .home-page #site-nav { font-size: 18px; }
+body header nav, .home-page #site-nav { font-size: 22px; }
 .home-page #site-nav { gap: 16px; flex-wrap: wrap; }
+.home-page #site-nav a { white-space: nowrap; }
+@media (min-width: 1101px) and (max-width: 1450px) {
+  .home-page header { padding-inline: 3%; gap: 10px; }
+  .home-page #site-nav { gap: 9px; }
+}
 .home-page .hero p, .home-page .intro-wrap, .home-page .craft p { font-size: max(20px, 1em); }
 .home-page .section-title small { font-size: 16px; }
 .home-page .brand-nav, .brand-categories, .social-links, .home-page .btn { font-size: 18px; }
@@ -14,7 +19,6 @@ body label, body input, body select, body textarea { font-size: 18px; }
 @media (max-width: 1100px) { .home-page #site-nav { gap: 4px 12px; } }
 @media (max-width: 600px) {
   body { font-size: 17px; }
-  body header nav, .home-page #site-nav { font-size: 17px; }
   .home-page .brand-nav, .brand-categories, .social-links { font-size: 17px; }
   .home-page .hero p { font-size: 18px; }
   .language-switch button { font-size: 14px; }
