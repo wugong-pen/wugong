@@ -48,6 +48,7 @@ export function applyHomepage(config,root=document){
  for(const [id,,selector] of textFields){const el=root.querySelector(selector),t=c.texts[id];if(!el)continue;
   const textTarget=id==='shopTitle'?(el.querySelector('#shop-title-wugong')||el):el;
   textTarget.textContent=id==='shopTitle'&&t.text==='線上商店'?'吾鋼 wugong':t.text;
-  el.style.fontSize=t.size>24?`clamp(${Math.max(20,Math.round(t.size*.55))}px,${t.size/12}vw,${t.size}px)`:`${t.size}px`;el.style.color=t.color;el.style.fontFamily=fonts[t.font];el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
+  const size=Math.min(120,Math.max(t.size, id.endsWith('Kicker')||id==='kicker'?16:id==='description'||id==='story'||id==='craft'?20:id==='button'?18: t.size));
+  el.style.fontSize=size>24?`clamp(${Math.max(20,Math.round(size*.65))}px,${size/12}vw,${size}px)`:`${size}px`;el.style.color=t.color;el.style.fontFamily=fonts[t.font];el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
  root.querySelector('#home .btn').style.borderColor=c.texts.button.color;
 }

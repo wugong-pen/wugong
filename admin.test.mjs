@@ -15,7 +15,7 @@ function setup(){
 }
 test('administrator authentication, independent cookies, revocation and protected page aliases',async()=>{
  const {sql,call}=setup();
- const payload={email:'owner@example.test',password:'long administrator test password',name:'Owner',birthday:'1990-01-01',country:'TW',role:'admin',isAdmin:true};
+ const payload={email:'owner@example.test',password:'long administrator test password9',name:'Owner',birthday:'1990-01-01',country:'TW',role:'admin',isAdmin:true};
  const registered=await call('/api/member/register','POST',payload);assert.equal(registered.status,200);
  assert.equal(sql.prepare('SELECT count(*) n FROM admin_members').get().n,0);
  for(const route of ['/api/orders','/api/admin/orders','/api/admin/session','/api/admin/orders/ORDER'])assert.equal((await call(route,'GET',undefined,registered.cookie)).status,403);
@@ -34,12 +34,12 @@ test('administrator authentication, independent cookies, revocation and protecte
  const second=await call('/api/admin/login','POST',payload);sql.exec('UPDATE admin_sessions SET expires_at=0');assert.equal((await call('/api/admin/session','GET',undefined,second.cookie)).status,403);
  const third=await call('/api/admin/login','POST',payload);sql.exec('UPDATE admin_members SET active=0');assert.equal((await call('/api/admin/session','GET',undefined,third.cookie)).status,403);
  sql.exec('UPDATE admin_members SET active=1');sql.exec('UPDATE members SET active=0');assert.equal((await call('/api/admin/session','GET',undefined,third.cookie)).status,403);
- sql.exec('UPDATE members SET active=1');assert.equal((await call('/api/member/password','POST',{currentPassword:payload.password,password:'replacement administrator password'},registered.cookie)).status,200);assert.equal((await call('/api/admin/session','GET',undefined,third.cookie)).status,403);
+ sql.exec('UPDATE members SET active=1');assert.equal((await call('/api/member/password','POST',{currentPassword:payload.password,password:'replacement administrator password9'},registered.cookie)).status,200);assert.equal((await call('/api/admin/session','GET',undefined,third.cookie)).status,403);
  sql.close();
 });
 test('order APIs require admin, paginate, restrict transitions, audit atomically and reject CSRF',async()=>{
  const {sql,call}=setup();
- const p={email:'owner@example.test',password:'long administrator test password',name:'Owner',birthday:'1990-01-01',country:'TW'};
+ const p={email:'owner@example.test',password:'long administrator test password9',name:'Owner',birthday:'1990-01-01',country:'TW'};
  const reg=await call('/api/member/register','POST',p);sql.prepare('INSERT INTO admin_members VALUES (?,1,?)').run(reg.data.member.id,new Date().toISOString());
  const {cookie}=await call('/api/admin/login','POST',p);
  for(let i=0;i<25;i++)sql.prepare('INSERT INTO orders(order_number,customer_name,note,items,total,status,created_at) VALUES (?,?,?,?,?,?,?)').run('ORDER'+String(i).padStart(2,'0'),'<img src=x onerror=alert(1)>','<script>alert(1)</script>','[]',120000,i===0?'paid':'pending','2026-09-14');
@@ -82,7 +82,7 @@ test('admin login throttles password guesses without revealing account existence
 });
 
 test('buyer preview route requires administrator, validates addresses and deduplicates all six notices',async()=>{
- const {sql,call}=setup();const credentials={email:'preview-owner@example.test',password:'long administrator test password',name:'Owner',birthday:'1990-01-01',country:'TW'};
+ const {sql,call}=setup();const credentials={email:'preview-owner@example.test',password:'long administrator test password9',name:'Owner',birthday:'1990-01-01',country:'TW'};
  const member=await call('/api/member/register','POST',credentials);sql.prepare('INSERT INTO admin_members VALUES (?,1,?)').run(member.data.member.id,new Date().toISOString());const {cookie}=await call('/api/admin/login','POST',credentials);
  const request={kind:'buyer-preview',email:'preview@example.test',key:'preview-batch-00001'};
  assert.equal((await call('/api/admin/order-notifications','POST',request,member.cookie)).status,403);
@@ -95,7 +95,7 @@ test('buyer preview route requires administrator, validates addresses and dedupl
 });
 
 test('annual greeting preview is admin-only, CSRF-protected and idempotent without enrolling its recipient',async()=>{
- const {sql,call}=setup();const credentials={email:'newyear-owner@example.test',password:'long administrator test password',name:'Owner',birthday:'1990-01-01',country:'TW'};
+ const {sql,call}=setup();const credentials={email:'newyear-owner@example.test',password:'long administrator test password9',name:'Owner',birthday:'1990-01-01',country:'TW'};
  const member=await call('/api/member/register','POST',credentials);sql.prepare('INSERT INTO admin_members VALUES (?,1,?)').run(member.data.member.id,new Date().toISOString());const {cookie}=await call('/api/admin/login','POST',credentials);
  const request={kind:'newyear-preview',email:'preview@example.test',key:'newyear-preview-00001'};
  assert.equal((await call('/api/admin/order-notifications','POST',request,member.cookie)).status,403);

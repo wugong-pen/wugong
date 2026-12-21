@@ -152,3 +152,22 @@
     padding: 16px 20px;
   }
 }
+
+/* Keep all three homepage brand titles in one fixed, shared slot. */
+#shop,
+.shop-brand-anchor { scroll-margin-top: 96px; }
+#shop .section-title h2 {
+  white-space: normal !important;
+  display: grid;
+  place-items: center;
+  min-height: 1.6em;
+  margin-top: clamp(64px, 10vw, 150px);
+  margin-bottom: 0;
+  line-height: 1.3;
+}
+#shop .section-title { margin-bottom: clamp(48px, 6vw, 96px); }
+#shop .section-title h2 span { grid-area: 1 / 1; }
+#shop[data-active-brand] .shop-brand-content [data-shop-brand] { display: none; }
+#shop[data-active-brand="wugong"] [data-shop-brand="wugong"],
+#shop[data-active-brand="change"] [data-shop-brand="change"],
+#shop[data-active-brand="mellowisle"] [data-shop-brand="mellowisle"] { display: block !important; }

@@ -37,7 +37,7 @@ function email(value) {
   return result;
 }
 function password(value) {
-  if(typeof value!=='string'||[...value].length<15||value.length>128) fail(400,'密碼請使用 15 至 128 個字元，可使用長句');
+  if(typeof value!=='string'||[...value].length<8||value.length>128||!/[A-Za-z]/.test(value)||!/[0-9]/.test(value)) fail(400,'密碼請使用 8 至 128 個字元，至少包含一個英文字母與數字');
   return value;
 }
 function profile(data) {

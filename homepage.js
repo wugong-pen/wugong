@@ -6,12 +6,20 @@ import {renderHomepageMedia} from './homepage-media.js';
 const shopBrandLinks = [...document.querySelectorAll('#shop .brand-nav a')];
 function updateShopBrandLink() {
   const current = shopBrandLinks.find(link => link.hash === location.hash) ?? shopBrandLinks[0];
+  document.querySelector('#shop').dataset.activeBrand = current?.hash === '#shop-change' ? 'change' : current?.hash === '#shop-mellowisle' ? 'mellowisle' : 'wugong';
   for (const link of shopBrandLinks) {
     if (link === current) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
   }
 }
 window.addEventListener('hashchange', updateShopBrandLink);
+window.addEventListener('popstate', updateShopBrandLink);
+for (const link of shopBrandLinks) link.addEventListener('click', event => {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+  updateShopBrandLink();
+});
 updateShopBrandLink();
 
 function apply(config){renderSocial(config.social);applyHomepage(config);renderCollections(config.collections);renderHomepageMedia(config.media||[]);}

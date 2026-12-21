@@ -1,1 +1,21 @@
 .language-switch{display:inline-flex;gap:2px;align-items:center;flex-shrink:0;border:1px solid #a58b5a;border-radius:6px;padding:2px;margin-left:auto;background:#191917}.language-switch button{width:auto!important;min-height:40px;padding:6px 10px!important;margin:0!important;border:0!important;border-radius:3px;background:transparent;color:#eee;font:14px/1.3 sans-serif;cursor:pointer;letter-spacing:0}.language-switch button[aria-pressed=true]{background:#d7b36a;color:#171713}.language-switch button:focus-visible{outline:2px solid #fff;outline-offset:2px}header{flex-wrap:wrap;gap:12px}html[lang=en] p,html[lang=en] li{overflow-wrap:break-word}html[lang=en] .hero h2{letter-spacing:1px}.home-page .language-switch{margin-left:0}@media(max-width:1100px){.home-page .language-switch{order:0}.home-page #site-nav{order:2}.home-page .menu-toggle{padding:8px}.language-switch button{font-size:13px;padding:6px 8px!important}}@media(max-width:480px){.home-page header{gap:8px}.home-page .brand{margin-right:auto}.home-page .menu-toggle{margin-left:0}.home-page .language-switch{margin-left:0}html[lang=en] .contents a{line-height:1.5}header nav{flex-wrap:wrap}}
+
+/* Public storefront readability; admin pages do not load this stylesheet. */
+body { font-size: 18px; }
+body header nav, .home-page #site-nav { font-size: 18px; }
+.home-page #site-nav { gap: 16px; flex-wrap: wrap; }
+.home-page .hero p, .home-page .intro-wrap, .home-page .craft p { font-size: max(20px, 1em); }
+.home-page .section-title small { font-size: 16px; }
+.home-page .brand-nav, .brand-categories, .social-links, .home-page .btn { font-size: 18px; }
+.home-page .section-title h2 { font-size: clamp(30px, 3vw, 42px); }
+body .hint, body .item-option, body .cart-item-option, body .eyebrow, .content-article figcaption { font-size: 16px; }
+body label, body input, body select, body textarea { font-size: 18px; }
+.language-switch button { font-size: 16px; }
+@media (max-width: 1100px) { .home-page #site-nav { gap: 4px 12px; } }
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  body header nav, .home-page #site-nav { font-size: 17px; }
+  .home-page .brand-nav, .brand-categories, .social-links { font-size: 17px; }
+  .home-page .hero p { font-size: 18px; }
+  .language-switch button { font-size: 14px; }
+}

@@ -76,7 +76,7 @@ test('newsletter routes require admin/CSRF and member preferences affect only th
 test('registration requires email, defaults to no newsletter consent and records explicit consent only for the new account',async()=>{
  const {sql,env}=setup();delete env.RESEND_API_KEY;
  const register=async d=>worker.fetch(new Request('https://shop.test/api/member/register',{method:'POST',headers:{Origin:'https://shop.test','Content-Type':'application/json'},body:JSON.stringify(d)}),env);
- const base={email:'first@example.test',password:'long registration password',name:'Buyer',birthday:'1990-01-01',country:'TW'};
+ const base={email:'first@example.test',password:'long registration password9',name:'Buyer',birthday:'1990-01-01',country:'TW'};
  assert.equal((await register({...base,email:''})).status,400);assert.equal((await register(base)).status,200);
  await newsletterSchema(env);assert.equal(sql.prepare('SELECT count(*) n FROM newsletter_preferences').get().n,0);
  assert.equal((await register({...base,email:'second@example.test',newsletterConsent:true})).status,200);
