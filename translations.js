@@ -166,7 +166,7 @@ export const translations = {
   "寄送重設連結": "Send reset link",
   "返回登入": "Back to sign-in",
   "加入 WUGONG": "Join WUGONG",
-  "8 至 128 個字元，至少包含一個英文字母與數字。": "8–128 characters, including at least one letter and one digit.",
+  "8 個字元以上，至少包含一個英文字母與數字": "At least 8 characters, including one letter and one digit",
   "再次輸入密碼": "Confirm password",
   "姓名": "Name",
   "生日": "Date of birth",
