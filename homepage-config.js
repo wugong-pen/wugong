@@ -12,7 +12,7 @@ export const textFields = [
  ['story','品牌故事內容','#about .intro-wrap','WUGONG 專注於手工鋼筆與書寫器物的設計製作，從材質選擇、金屬加工、木作、銀雕到漆藝，透過不同工藝的交會，讓每件作品成為能被長久使用與收藏的器物。',18,'#ddd2bf','sans'],
  ['collectionsKicker','作品系列小標','#collections small','COLLECTIONS',13,'#d7b36a','sans'],
  ['collectionsTitle','作品系列標題','#collections h2','作品系列',36,'#f5f1e8','serif'],
- ['shopKicker','線上商店小標','#shop small','ONLINE SHOP',13,'#d7b36a','sans'],
+ ['shopKicker','品牌專區小標','#shop small','OUR BRANDS',13,'#d7b36a','sans'],
  ['shopTitle','吾鋼商店標題','#shop h2','吾鋼 wugong',36,'#f5f1e8','serif'],
  ['craftKicker','工藝介紹小標','#craft small','CRAFTSMANSHIP',13,'#d7b36a','sans'],
  ['craftTitle','工藝介紹標題','#craft h2','材質 × 技藝 × 時間',36,'#f5f1e8','serif'],
@@ -47,7 +47,7 @@ export function applyHomepage(config,root=document){
  hero.style.backgroundColor=c.background;hero.style.backgroundImage=c.image?`linear-gradient(rgba(0,0,0,${c.overlay/100}),rgba(0,0,0,${c.overlay/100})),url("${c.image}")`:'none';hero.style.backgroundPosition=c.imagePosition;hero.style.backgroundSize='cover';
  for(const [id,,selector] of textFields){const el=root.querySelector(selector),t=c.texts[id];if(!el)continue;
   const textTarget=id==='shopTitle'?(el.querySelector('#shop-title-wugong')||el):el;
-  textTarget.textContent=id==='shopTitle'&&t.text==='線上商店'?'吾鋼 wugong':t.text;
+  textTarget.textContent=id==='shopTitle'&&['線上商店','品牌專區'].includes(t.text)?'吾鋼 wugong':id==='shopKicker'&&['ONLINE SHOP','線上商店'].includes(t.text.trim().toUpperCase())?'OUR BRANDS':t.text;
   const baseSize=Math.min(120,Math.max(t.size, id.endsWith('Kicker')||id==='kicker'?16:id==='description'||id==='story'||id==='craft'?20:id==='button'?18: t.size));
   const size=Math.round(baseSize*22/18);
   el.style.setProperty('--home-scaled-size', `${size}px`);
