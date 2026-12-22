@@ -65,3 +65,5 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #d7
 /* Larger type on legacy storefront pages as well. */
 html { font-size: 17px; }
 body { overflow-wrap: break-word; }
+
+.collection-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.collection-gallery img{display:block;width:100%;height:auto;max-height:560px;object-fit:contain;aspect-ratio:auto}.collection-showcase .card p{line-height:1.8}
