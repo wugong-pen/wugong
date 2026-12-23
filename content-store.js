@@ -1,4 +1,4 @@
-import {allContentKinds,contentStates,validateContent} from './content-model.js';
+import {contentKinds,allContentKinds,contentStates,validateContent} from './content-model.js';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const schema="CREATE TABLE IF NOT EXISTS content_entries (id TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,title TEXT NOT NULL,summary TEXT NOT NULL,date TEXT NOT NULL,cover TEXT NOT NULL,source TEXT NOT NULL,blocks TEXT NOT NULL,version INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)";
 const missing=e=>String(e.message).includes('no such table: content_entries');
@@ -7,7 +7,7 @@ const columns='id,kind,title,summary,date,cover,source,blocks';
 async function list(env,url,admin){
  const kind=url.searchParams.get('kind')||'',state=url.searchParams.get('status')||'',query=url.searchParams.get('q')||'',page=Number(url.searchParams.get('page')||1);
  if(kind&&!Object.hasOwn(allContentKinds,kind)||state&&!Object.hasOwn(contentStates,state)||query.length>100||!Number.isSafeInteger(page)||page<1||page>10000)fail(400,'請確認篩選條件與頁碼');
- let where=" WHERE ((?='' AND kind IN ('blog','awards','events','media')) OR kind=?)";const args=[kind,kind];
+ const journalKinds=Object.keys(contentKinds);let where=" WHERE ((?='' AND kind IN ("+journalKinds.map(()=>'?').join(',')+")) OR kind=?)";const args=[kind,...journalKinds,kind];
  if(admin){where+=" AND (?='' OR status=?) AND (?='' OR instr(title,?)>0)";args.push(state,state,query,query);}else where+=" AND status='published'";
  const limit=admin?20:12;let rows=[];
  try{rows=(await env.DB.prepare('SELECT '+(admin?'id,kind,status,title,summary,date,cover,version,updated_at':'id,kind,title,summary,date,cover')+' FROM content_entries'+where+' ORDER BY date DESC,updated_at DESC,id DESC LIMIT ? OFFSET ?').bind(...args,limit+1,(page-1)*limit).all()).results;}catch(e){if(!missing(e))throw e;}

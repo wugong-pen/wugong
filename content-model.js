@@ -1,4 +1,4 @@
-export const contentKinds={blog:'網誌圖文',awards:'獲獎紀錄',events:'活動花絮',media:'媒體採訪'};
+export const contentKinds={blog:'網誌圖文',awards:'獲獎紀錄',events:'活動花絮',media:'媒體採訪',collaborations:'品牌合作'};
 export const brandKinds={artisan:'職人故事', 'brand-wugong':'吾鋼 wugong', 'brand-change':"藏娥 Chang'e", 'brand-mellowisle':'旅鼠宅工坊'};
 export const allContentKinds={...contentKinds,...brandKinds};
 export const isBrandKind=kind=>Object.hasOwn(brandKinds,kind);

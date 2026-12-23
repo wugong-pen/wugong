@@ -65,6 +65,7 @@ export const translations = {
   "獲獎紀錄": "Awards",
   "活動花絮": "Events",
   "媒體採訪": "Press",
+  "品牌合作": "Brand Collaborations",
   "合計": "Total",
   "前往結帳": "Proceed to checkout",
   "品牌作品｜WUGONG 吾鋼": "Brand Collections | WUGONG",

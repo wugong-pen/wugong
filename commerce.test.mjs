@@ -17,7 +17,7 @@ test('content videos accept only YouTube IDs and verified URL shapes',()=>{
  for(const url of ['https://youtu.be/M7lc1UVf-VE','https://www.youtube.com/watch?v=M7lc1UVf-VE','https://www.youtube.com/shorts/M7lc1UVf-VE','https://www.youtube-nocookie.com/embed/M7lc1UVf-VE','<iframe width="560" height="315" src="https://www.youtube.com/embed/M7lc1UVf-VE?start=5&amp;rel=0" title="Video" allowfullscreen></iframe>'])assert.equal(youtubeId(url),'M7lc1UVf-VE');
  for(const url of ['javascript:alert(1)','https://evil.test/watch?v=M7lc1UVf-VE','https://www.youtube.com.evil.test/watch?v=M7lc1UVf-VE','https://secret@www.youtube.com/watch?v=M7lc1UVf-VE','https://youtu.be/bad','<script>alert(1)</script>','<iframe src="https://evil.test/video"></iframe>'])assert.throws(()=>youtubeId(url));
 });
-test('four content categories protect drafts, publish and archive safely, validate links and audit atomically',async()=>{
+test('five journal categories protect drafts, publish and archive safely, validate links and audit atomically',async()=>{
  const {sql,call}=setup();
  assert.deepEqual((await call('/api/content','GET',undefined,'')).data.entries,[]);
  assert.equal((await call('/api/admin/content','GET',undefined,'member')).status,403);
@@ -33,8 +33,8 @@ test('four content categories protect drafts, publish and archive safely, valida
  assert.equal(detail.title,base.title);assert.equal(detail.version,undefined);assert.equal(detail.status,undefined);
  assert.deepEqual(detail.blocks[2],base.blocks[2]);
  assert.equal((await call('/api/admin/content-entry','POST',draft)).status,409);
- for(const kind of ['awards','events','media'])assert.equal((await call('/api/admin/content-entry','POST',{...base,kind,status:'published'})).status,200);
- for(const kind of ['blog','awards','events','media']){const entries=(await call('/api/content?kind='+kind,'GET',undefined,'')).data.entries;assert.equal(entries.length,1);assert.equal(entries[0].kind,kind);assert.equal(entries[0].blocks,undefined);}
+ for(const kind of ['awards','events','media','collaborations'])assert.equal((await call('/api/admin/content-entry','POST',{...base,kind,status:'published'})).status,200);
+ for(const kind of ['blog','awards','events','media','collaborations']){const entries=(await call('/api/content?kind='+kind,'GET',undefined,'')).data.entries;assert.equal(entries.length,1);assert.equal(entries[0].kind,kind);assert.equal(entries[0].blocks,undefined);}
  for(const invalid of [{source:'javascript:alert(1)'},{source:'https://user:secret@example.test'},{cover:'https://example.test/a.jpg'},{cover:'/media/'+'0'.repeat(64)},{date:'2026-02-30'},{kind:'unknown'},{status:'unknown'},{blocks:[]},{blocks:[{type:'html',text:'<script>'}]},{blocks:[{type:'text',text:'a'.repeat(5001)}]}])assert.equal((await call('/api/admin/content-entry','POST',{...base,status:'published',...invalid})).status,400,JSON.stringify(invalid));
  assert.equal((await call('/api/content?page=-1','GET',undefined,'')).status,400);
  assert.equal((await call('/api/content?page=2','GET',undefined,'')).data.entries.length,0);
@@ -48,7 +48,9 @@ test('four content categories protect drafts, publish and archive safely, valida
  assert.equal((await call('/api/content?kind=blog','GET',undefined,'')).data.entries.length,0);
  assert.equal((await call('/api/admin/content?kind=blog&status=archived')).data.entries.length,1);
  assert.equal((await call('/api/admin/content-entry','POST',{...archived,status:'published'})).data.entry.id,draft.id);
- assert.equal(sql.prepare("SELECT count(*) n FROM commerce_audit WHERE action LIKE 'content.%'").get().n,7);
+ assert.equal(sql.prepare("SELECT count(*) n FROM commerce_audit WHERE action LIKE 'content.%'").get().n,8);
+ assert.ok((await call('/api/content','GET',undefined,'')).data.entries.some(e=>e.kind==='collaborations'));
+ assert.equal((await call('/api/admin/content?kind=collaborations')).data.entries.length,1);
  sql.close();
 });
 test('homepage saves persist, require admin and same origin, reject invalid settings and stale updates',async()=>{
