@@ -17,7 +17,7 @@ import {quote,paymentForm,notify,sandbox,reconcileEcpay} from './ecpay.js';
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import { COUNTRY_CODES } from './countries.js';
 import {catalogQuote,catalogGuards,publicCommerce,manageCommerce} from './commerce.js';
-const COOKIE = '__Host-wugong_session', TTL = 604800;
+const COOKIE = '__Host-wugong_session', TTL = 604800, MEMBER_IDLE_TTL = 3600;
 const ADMIN_COOKIE = '__Host-wugong_admin', ADMIN_TTL = 3600;
 const adminCookie = (token,age=ADMIN_TTL) => `${ADMIN_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
 const now = () => Math.floor(Date.now()/1000);
@@ -78,12 +78,56 @@ async function rate(env,key,limit) {
 }
 async function session(request,env,required=true) {
   const token=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length+1);
-  const member=token&&/^[a-f0-9]{64}$/.test(token)?await env.DB.prepare('SELECT m.*,s.token_hash,EXISTS(SELECT 1 FROM member_email_verified v WHERE v.member_id=m.id) AS email_verified FROM member_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.active=1').bind(await digest(token),now()).first():null;
+  const member=token&&/^[a-f0-9]{64}$/.test(token)?await env.DB.prepare('SELECT m.*,s.token_hash,s.expires_at AS session_expires_at,EXISTS(SELECT 1 FROM member_email_verified v WHERE v.member_id=m.id) AS email_verified FROM member_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.active=1').bind(await digest(token),now()).first():null;
   if(!member&&required) fail(401,'請先登入會員');return member;
+}
+async function memberActivity(request,env){
+  const token=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
+  let m=await session(request,env,false);
+  if(m&&request.method==='POST'){
+    const time=now();
+    const changed=await env.DB.prepare('UPDATE member_sessions SET expires_at=? WHERE token_hash=? AND expires_at>?').bind(time+MEMBER_IDLE_TTL,m.token_hash,time).run();
+    m=changed.meta.changes?await session(request,env,false):null;
+  }
+  if(m)return json({active:true,remaining:Math.max(0,m.session_expires_at-now())},200,request.method==='POST'?{'Set-Cookie':cookie(token)}:{});
+  if(request.method==='DELETE')return json({active:false,expired:false},200,{'Set-Cookie':cookie('',0)});
+  return json({active:false,expired:!!token});
+}
+function idleClient() {
+  const request=window.fetch.bind(window), path='/api/member/activity';
+  let expires=0, known=false, busy=false, pending=false, alarm=0, trail=0, lastPing=0, warning=null;
+  function schedule(){clearTimeout(alarm);if(known&&!warning)alarm=setTimeout(()=>sync(false),Math.max(100,expires-Date.now()+100));}
+  function dismiss(){if(warning){warning.remove();warning=null;}}
+  function update(data){if(data.active){dismiss();known=true;expires=Date.now()+Math.max(0,data.remaining)*1000;schedule();}else{known=false;clearTimeout(alarm);clearTimeout(trail);if(data.expired)expire();else dismiss();}}
+  async function sync(extend){
+    if(warning)return;
+    if(busy){if(extend)pending=true;return;}
+    busy=true;if(extend)lastPing=Date.now();
+    try{const r=await request(path,{method:extend?'POST':'GET',credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('session status');update(await r.json());}
+    catch{clearTimeout(alarm);if(known)alarm=setTimeout(()=>sync(false),10000);}
+    finally{busy=false;if(pending){pending=false;if(known)activity();}}
+  }
+  function activity(){if(!known||warning||document.visibilityState!=='visible')return;const wait=Math.max(0,10000-(Date.now()-lastPing));clearTimeout(trail);if(!wait)sync(true);else trail=setTimeout(()=>sync(true),wait);}
+  function expire(){
+    if(warning)return;
+    const en=document.documentElement.lang.toLowerCase().startsWith('en');
+    const overlay=document.createElement('div');overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','wugong-expiry-title');overlay.tabIndex=-1;
+    overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(22,18,12,.55);display:grid;place-items:center;padding:20px;box-sizing:border-box';
+    const panel=document.createElement('div');panel.style.cssText='max-width:420px;width:100%;box-sizing:border-box;background:#fffdf7;color:#30291e;border:1px solid #b79b65;border-radius:8px;padding:30px;text-align:center;box-shadow:0 12px 50px #0004;font-family:inherit';
+    const title=document.createElement('h2');title.id='wugong-expiry-title';title.textContent=en?'Session expired':'登入已逾期';title.style.cssText='font-size:24px;margin:0 0 14px;color:#30291e';
+    const message=document.createElement('p');message.textContent=en?'You have been inactive for 60 minutes. You will be signed out and returned to the homepage in 5 seconds.':'您已超過 60 分鐘未操作網站，系統將於 5 秒後自動登出會員帳號，並返回首頁。';message.style.cssText='font-size:16px;line-height:1.8;margin:0;color:#30291e';
+    panel.append(title,message);overlay.append(panel);document.body.append(overlay);warning=overlay;overlay.focus();
+    setTimeout(async()=>{try{const r=await request(path,{method:'DELETE',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000)});if(r.ok){const data=await r.json();if(data.active){update(data);return;}}}catch{}location.replace('/');},5000);
+  }
+  for(const event of ['pointerdown','pointermove','keydown','input','scroll','touchstart'])window.addEventListener(event,e=>{if(e.isTrusted)activity();},{passive:true,capture:true});
+  window.addEventListener('pageshow',()=>sync(document.visibilityState==='visible'));
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync(false);});
+  window.fetch=function(input,options){const result=request(input,options);try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);if(url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)){result.then(r=>{if(r.ok){dismiss();known=false;clearTimeout(alarm);clearTimeout(trail);setTimeout(()=>sync(false),0);}}).catch(()=>{});}}catch{}return result;};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>sync(document.visibilityState==='visible'),{once:true});else sync(document.visibilityState==='visible');
 }
 async function issueSession(env,member,request,extra={}) {
   const token=random(),previous=await session(request,env,false);
-  const statements=[env.DB.prepare('INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES (?,?,?)').bind(await digest(token),member.id,now()+TTL),env.DB.prepare('DELETE FROM member_sessions WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM member_rate_limits WHERE expires_at<=?').bind(now())];
+  const statements=[env.DB.prepare('INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES (?,?,?)').bind(await digest(token),member.id,now()+MEMBER_IDLE_TTL),env.DB.prepare('DELETE FROM member_sessions WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM member_rate_limits WHERE expires_at<=?').bind(now())];
   if(previous) statements.push(env.DB.prepare('DELETE FROM member_sessions WHERE token_hash=?').bind(previous.token_hash));
   await env.DB.batch(statements);
   return json({success:true,member:publicMember(member),emailAvailable:mailAvailable(env,new URL(request.url)),...extra},200,{'Set-Cookie':cookie(token)});
@@ -242,6 +286,7 @@ async function api(request,env,url,ctx) {
   if(path.startsWith('/api/admin/')||path==='/api/orders'||path==='/api/order/status')return adminApi(request,env,url,ctx);
   if(path==='/api/cvs/start'&&method==='POST'){const m=await session(request,env);await rate(env,`cvs:${m.id}`,30);return json({success:true,...await startStoreMap(env,m,await body(request),url.origin)});}
   if(path==='/api/cvs/selection'&&method==='GET'){const m=await session(request,env);return json({success:true,store:await selectedStore(env,m,url.searchParams.get('token'))});}
+  if(path==='/api/member/activity'&&['GET','POST','DELETE'].includes(method))return memberActivity(request,env);
   if(path==='/api/member'&&method==='GET') {const m=await session(request,env,false);return json({success:true,member:m?publicMember(m):null,emailAvailable:mailAvailable(env,url)});}
   if(path==='/api/member/physical-card'&&method==='POST'){const m=await session(request,env);await rate(env,'card-claim:'+m.id,5);const number=normalizeCardNumber((await body(request)).cardNumber);if(!number)fail(400,'請填寫吾鋼會員卡編號');if(await readMemberCard(env,m.id))fail(409,'已有會員卡資料，請聯絡客服');try{await cardRegistrationStatement(env,m.id,number).run();}catch(e){if(String(e.message).includes('UNIQUE constraint failed'))fail(409,'已有會員卡資料，請聯絡客服');throw e;}return json({success:true,card:await readMemberCard(env,m.id)});}
   if(path==='/api/member/physical-card'&&method==='GET'){const m=await session(request,env);return json({success:true,card:await readMemberCard(env,m.id)});}
@@ -413,6 +458,7 @@ export default {
       else if(url.pathname==='/annual-greetings/unsubscribe')response=await annualUnsubscribe(request,env);
       else if(url.pathname==='/'&&url.searchParams.get('homepage-preview')==='1'&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/media/'))response=await publicCommerce(request,env,url)||new Response(null,{status:404});
+      else if(url.pathname==='/member-idle.js')response=new Response('('+idleClient.toString()+')();',{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/api/'))response=await api(request,env,url,ctx);
       else if((/^\/admin(?:\/|$)/i.test(url.pathname)||/^\/admin-(?!login(?:\.html)?\/?$)[^/.]+(?:\.html)?\/?$/i.test(url.pathname))&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(env.APP_ENV==='staging'&&url.pathname==='/robots.txt')response=new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8'}});
@@ -425,6 +471,7 @@ export default {
         const brandPage=url.pathname.match(/^\/(change|mellowisle)(?:\.html)?\/?$/);
         if(brandPage)return new Response(null,{status:302,headers:{Location:'/'+url.search+'#shop-'+brandPage[1],'Cache-Control':'no-store'}});
         response=await env.ASSETS.fetch(request);
+        if(typeof HTMLRewriter!=='undefined'&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin')&&url.searchParams.get('homepage-preview')!=='1')response=new HTMLRewriter().on('head',{element(el){el.prepend('<script src="/member-idle.js"></script>',{html:true});}}).transform(response);
         if(env.APP_ENV==='staging'&&!liveEnabled(env)&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin'))response=new HTMLRewriter().on('body',{element(el){el.prepend('<aside role="note" style="background:#fff1c2;color:#342300;padding:12px 16px;text-align:center;font:600 16px/1.5 sans-serif">網站建置中｜尚未開放正式收款，請勿匯款。</aside>',{html:true});}}).transform(response);
       }
       const result=new Response(response.body,response);
