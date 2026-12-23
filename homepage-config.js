@@ -1,4 +1,3 @@
-import {validateCollections} from './homepage-collections.js';
 import {validateSocial} from './homepage-social.js';
 import {youtubeId} from './content-model.js';
 export const textFields = [
@@ -10,8 +9,7 @@ export const textFields = [
  ['storyKicker','品牌故事小標','#about small','OUR STORY',13,'#d7b36a','sans'],
  ['storyTitle','品牌故事標題','#about h2','以工藝，重新定義書寫',36,'#f5f1e8','serif'],
  ['story','品牌故事內容','#about .intro-wrap','WUGONG 專注於手工鋼筆與書寫器物的設計製作，從材質選擇、金屬加工、木作、銀雕到漆藝，透過不同工藝的交會，讓每件作品成為能被長久使用與收藏的器物。',18,'#ddd2bf','sans'],
- ['collectionsKicker','作品系列小標','#collections small','COLLECTIONS',13,'#d7b36a','sans'],
- ['collectionsTitle','作品系列標題','#collections h2','作品系列',36,'#f5f1e8','serif'],
+
  ['shopKicker','品牌專區小標','#shop small','OUR BRANDS',13,'#d7b36a','sans'],
  ['shopTitle','吾鋼商店標題','#shop h2','吾鋼 wugong',36,'#f5f1e8','serif'],
  ['craftKicker','工藝介紹小標','#craft small','CRAFTSMANSHIP',13,'#d7b36a','sans'],
@@ -36,14 +34,14 @@ export function validateHomepage(value){
   photos+=block.photos.length;if(photos>36)bad('首頁幻燈片照片合計最多 36 張');
   return {type:'slideshow',title:block.title,autoplay:block.autoplay,interval:block.interval,photos:block.photos.map(p=>{if(!p||!p.src||typeof p.caption!=='string'||p.caption.length>200)bad('請填寫有效照片及 200 字以內的說明');return {src:image(p.src),caption:p.caption};})};
  });
- return {...(value.collections===undefined?{}:{collections:validateCollections(value.collections)}),logo:image(value.logo===undefined?'/964161_0.jpg':value.logo),image:image(value.image),imagePosition:value.imagePosition,overlay:value.overlay,background:color(value.background),backgroundImage:image(value.backgroundImage),sectionBackground:color(value.sectionBackground),media,texts,social:validateSocial(value.social)};
+ return {logo:image(value.logo===undefined?'/964161_0.jpg':value.logo),image:image(value.image),imagePosition:value.imagePosition,overlay:value.overlay,background:color(value.background),backgroundImage:image(value.backgroundImage),sectionBackground:color(value.sectionBackground),media,texts,social:validateSocial(value.social)};
 }
 export function applyHomepage(config,root=document){
  const c=validateHomepage(config),body=root.querySelector('body'),hero=root.querySelector('#home');
  const logo=root.querySelector('header img');if(logo){logo.hidden=!c.logo;if(c.logo)logo.src=c.logo;else logo.removeAttribute('src');}
  body.style.backgroundColor=c.background;body.style.backgroundImage=c.backgroundImage?`url("${c.backgroundImage}")`:'none';body.style.backgroundSize='cover';
  for(const el of root.querySelectorAll('#about,#shop'))el.style.background='transparent';
- for(const el of root.querySelectorAll('#collections,#craft'))el.style.background=c.sectionBackground;
+ for(const el of root.querySelectorAll('#craft'))el.style.background=c.sectionBackground;
  hero.style.backgroundColor=c.background;hero.style.backgroundImage=c.image?`linear-gradient(rgba(0,0,0,${c.overlay/100}),rgba(0,0,0,${c.overlay/100})),url("${c.image}")`:'none';hero.style.backgroundPosition=c.imagePosition;hero.style.backgroundSize='cover';
  for(const [id,,selector] of textFields){const el=root.querySelector(selector),t=c.texts[id];if(!el)continue;
   const textTarget=id==='shopTitle'?(el.querySelector('#shop-title-wugong')||el):el;

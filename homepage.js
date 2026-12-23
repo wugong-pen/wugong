@@ -1,9 +1,7 @@
-import {registerTranslation,localize} from './i18n.js';
 import {renderSocial,socialDefaults} from './homepage-social.js';
 import {applyHomepage} from './homepage-config.js';
 import {renderHomepageMedia} from './homepage-media.js';
 
-registerTranslation('查看作品','View works');localize();
 
 const shopBrandLinks = [...document.querySelectorAll('#shop .brand-nav a')];
 function updateShopBrandLink() {

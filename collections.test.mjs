@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateCollections,collectionCategories} from './homepage-collections.js';
 import {defaults,validateHomepage} from './homepage-config.js';
-import {manageHomepage} from './homepage-store.js';
+import {manageHomepage,readHomepage,retireHomepageCollections} from './homepage-store.js';
 
 const photo='/sample.jpg';
 const entry={category:'craft',title:'雲脈筆夾',description:'作品介紹',enabled:true,images:[photo,'/second.webp']};
@@ -22,9 +22,23 @@ test('invalid categories, missing photos, unsafe image paths and oversized galle
   assert.throws(()=>validateCollections([{...entry,...patch}]),{status:400});
  }
 });
-test('homepage save validates every photo and never queries product SKU',async()=>{
- const queries=[],config=validateHomepage({...defaults(),collections:[{...entry,images:['/media/'+ 'a'.repeat(64),'/media/'+ 'b'.repeat(64)]}]});
- const db={prepare(sql){queries.push(sql);return {bind(){return this;},async first(){return sql.includes('product_images')?{id:'found'}:null;},async run(){return {};}};},async batch(){return [];}};
- const result=await manageHomepage({method:'POST'},{DB:db},{id:'admin'},async()=>({version:0,config}));
- assert.equal(result.config.collections[0].images.length,2);assert.equal(queries.filter(s=>s.includes('product_images')).length,2);assert.ok(!queries.some(s=>s.includes('SELECT sku FROM products')));
+test('legacy collection content is absent from public and admin configuration, and cannot be saved',async()=>{
+ const raw={...defaults(),collections:[entry]};raw.texts.collectionsTitle={text:'old'};
+ const queries=[];const db={prepare(sql){queries.push(sql);return {bind(){return this;},async first(){return {value:JSON.stringify(raw),version:1};},async run(){return {};}};},async batch(){return [];}};
+ const env={DB:db};assert.equal((await readHomepage(env)).config.collections,undefined);
+ assert.equal((await readHomepage(env)).config.texts.collectionsTitle,undefined);
+ const result=await manageHomepage({method:'POST'},env,{id:'admin'},async()=>({version:1,config:raw}));
+ assert.equal(result.config.collections,undefined);assert.equal(result.config.texts.collectionsTitle,undefined);assert.equal(result.config.texts.title.text,raw.texts.title.text);
+ await retireHomepageCollections(env);assert.ok(queries.some(q=>q.includes("json_remove(value,'$.collections'")));
+});
+
+test('stored collection removal is idempotent and preserves unrelated data',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE homepage_settings (id TEXT PRIMARY KEY,value TEXT,version INTEGER,updated_at TEXT)');
+ const raw={...defaults(),collections:[entry]};raw.texts.collectionsTitle={text:'old'};
+ sql.prepare("INSERT INTO homepage_settings VALUES ('home',?,7,'old')").run(JSON.stringify(raw));
+ const DB={prepare(q){const stmt=sql.prepare(q);return {bind(...args){return {async run(){return stmt.run(...args)}}}}}};
+ await retireHomepageCollections({DB});await retireHomepageCollections({DB});
+ const row=sql.prepare('SELECT * FROM homepage_settings').get(),config=JSON.parse(row.value);
+ assert.equal(row.version,8);assert.equal(config.collections,undefined);assert.equal(config.texts.collectionsTitle,undefined);assert.equal(config.texts.story.text,raw.texts.story.text);sql.close();
 });

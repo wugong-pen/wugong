@@ -1,4 +1,3 @@
-import {renderCollectionsEditor} from './admin-collections.js';
 import {socialDefaults} from './homepage-social.js';
 import {defaults,textFields,validateHomepage} from './homepage-config.js';
 import {renderMediaEditor} from './admin-home-media.js';
@@ -44,8 +43,7 @@ export async function init({api,node,message}){
  function render(){form.replaceChildren();form.append(node('h2','照片與背景'));photo(form,'logo','左上角圓形品牌照片');form.append(node('p','品牌照片會顯示在 WUGONG 旁邊，建議使用正方形照片，主體置中；電腦和手機皆以圓形顯示。'));photo(form,'image','主照片');photo(form,'backgroundImage','頁面背景照片');const grid=node('div');grid.className='form-grid';form.append(grid);
   field(grid,'主照片裁切位置',draft.imagePosition,'select',v=>draft.imagePosition=v,{choices:[['center','置中'],['top','靠上'],['bottom','靠下'],['left','靠左'],['right','靠右']]});
   field(grid,'照片暗色遮罩（0 至 90，越大越暗）',draft.overlay,'number',v=>draft.overlay=v,{min:0,max:90});
-  field(grid,'頁面背景顏色',draft.background,'color',v=>draft.background=v);field(grid,'作品系列／工藝介紹區背景',draft.sectionBackground,'color',v=>draft.sectionBackground=v);
-  renderCollectionsEditor({parent:form,draft,node,field,button,changed,run,message,api});
+  field(grid,'頁面背景顏色',draft.background,'color',v=>draft.background=v);field(grid,'工藝介紹區背景',draft.sectionBackground,'color',v=>draft.sectionBackground=v);
   renderMediaEditor({parent:form,draft,node,field,button,changed,run,message});
   draft.social={...socialDefaults(),...draft.social};form.append(node('h2','首頁與頁尾社群連結'),node('p','貼上官方頁面網址；開啟顯示後，訪客點擊會另開分頁。修改後請儲存首頁。'));
   for(const [key,label] of [['facebook','Facebook'],['instagram','Instagram'],['line','LINE']]){field(form,label+' 網址',draft.social[key].url,'url',v=>draft.social[key].url=v,{maxLength:2000});field(form,'顯示 '+label,String(draft.social[key].enabled),'select',v=>draft.social[key].enabled=v==='true',{choices:[['true','顯示'],['false','隱藏']]});}

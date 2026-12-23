@@ -1,21 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {collectionPath,collectionEntries} from './collections-render.js';
-const items=['pen','ink','craft'].map(category=>({category,title:category,enabled:true,description:'完整圖文',images:['/sample.jpg']}));
-items.push({...items[2],title:'hidden',enabled:false});
-test('each category has its own direct link and only shows its own published works',()=>{
+import worker from './worker.js';
+const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+test('collection pages are retired without changing the journal or shop',async()=>{
+ const html=read('./index.html');
+ assert.ok(!html.includes('id="collections"'));assert.ok(!html.includes('作品系列'));assert.ok(html.includes('id="journal"'));assert.ok(html.includes('id="shop"'));
+ assert.ok(!read('./admin-homepage.js').includes('renderCollectionsEditor'));
  for(const category of ['pen','ink','craft']){
-  assert.equal(collectionPath(category),'/collection.html?category='+category);
-  assert.deepEqual(collectionEntries(items,category).map(x=>x.title),[category]);
+  const response=await worker.fetch(new Request('https://example.test/collection.html?category='+category),{});
+  assert.equal(response.status,302);assert.equal(response.headers.get('Location'),'/content.html');
  }
- assert.deepEqual(collectionEntries(undefined,'pen'),[]);
- assert.throws(()=>collectionPath('other'));
-});
-test('homepage has three collection entries and does not render full articles',()=>{
- const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
- const section=html.match(/<section class="collections" id="collections">[\s\S]*?<\/section>/)[0];
- for(const category of ['pen','ink','craft'])assert.ok(section.includes(collectionPath(category)));
- assert.equal((section.match(/class="card collection-entry"/g)||[]).length,3);
- assert.ok(!readFileSync(new URL('./homepage.js',import.meta.url),'utf8').includes('renderCollections('));
 });
