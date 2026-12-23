@@ -1,4 +1,8 @@
 export const contentKinds={blog:'網誌圖文',awards:'獲獎紀錄',events:'活動花絮',media:'媒體採訪'};
+export const brandKinds={artisan:'職人故事', 'brand-wugong':'吾鋼 wugong', 'brand-change':"藏娥 Chang'e", 'brand-mellowisle':'旅鼠宅工坊'};
+export const allContentKinds={...contentKinds,...brandKinds};
+export const isBrandKind=kind=>Object.hasOwn(brandKinds,kind);
+export const contentPath=kind=>(isBrandKind(kind)?'/brands.html':'/content.html')+(kind?'?kind='+encodeURIComponent(kind):'');
 export const contentStates={draft:'草稿',published:'已發布',archived:'已封存'};
 const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 export const imagePath=v=>typeof v==='string'&&(/^\/media\/[a-f0-9]{64}$/.test(v)||/^\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(jpg|jpeg|png|webp)$/i.test(v));
@@ -16,7 +20,7 @@ export function youtubeId(value){
 export function validateContent(d){
  const text=(v,max,label)=>{if(typeof v!=='string'||v.length>max)fail(label+'格式或長度不正確');return v.trim();};
  if(!d||typeof d!=='object'||Array.isArray(d))fail('內容格式不正確');
- if(!Object.hasOwn(contentKinds,d.kind)||!Object.hasOwn(contentStates,d.status))fail('請選擇內容類型及狀態');
+ if(!Object.hasOwn(allContentKinds,d.kind)||!Object.hasOwn(contentStates,d.status))fail('請選擇內容類型及狀態');
  const title=text(d.title,160,'標題'),summary=text(d.summary,400,'摘要'),date=text(d.date,10,'日期');
  if(!title)fail('請填寫標題');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)fail('請選擇有效日期');
  const cover=text(d.cover,100,'封面照片');if(cover&&!imagePath(cover))fail('請使用本站上傳的封面照片');

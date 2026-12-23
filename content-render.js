@@ -1,8 +1,8 @@
-import {contentKinds,sourceURL,imagePath,youtubeId} from './content-model.js';
+import {allContentKinds,sourceURL,imagePath,youtubeId} from './content-model.js';
 const node=(tag,value)=>{const el=document.createElement(tag);el.textContent=value??'';return el;};
 export function renderArticle(root,entry){
  root.replaceChildren();root.className='content-article';
- root.append(node('p',contentKinds[entry.kind]),node('h1',entry.title));const time=node('time',entry.date);time.dateTime=entry.date;root.append(time);
+ root.append(node('p',allContentKinds[entry.kind]),node('h1',entry.title));const time=node('time',entry.date);time.dateTime=entry.date;root.append(time);
  if(entry.summary){const p=node('p',entry.summary);p.className='content-summary';root.append(p);}
  function image(src,caption,cover=false){if(!imagePath(src))return;const figure=node('figure'),img=node('img');img.src=src;img.alt=caption||entry.title;img.loading=cover?'eager':'lazy';img.decoding='async';figure.append(img);if(caption)figure.append(node('figcaption',caption));root.append(figure);}
  if(entry.cover)image(entry.cover,'',true);

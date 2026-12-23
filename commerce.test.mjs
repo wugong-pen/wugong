@@ -2,7 +2,7 @@ import {shippingQuote,shippingStatements} from './shipping.js';
 import {firstGiftQuote,firstGiftStatements,firstSchema,firstGiftForOrder,giftPhone} from './first-purchase.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';import worker from './worker.js';import {catalogQuote,catalogGuards} from './commerce.js';
 import {defaults} from './homepage-config.js';
-import {youtubeId} from './content-model.js';
+import {youtubeId,brandKinds,contentPath} from './content-model.js';
 import {validateHomepage} from './homepage-config.js';
 test('homepage supports multiple ordered slideshows and embedded videos with legacy defaults',async()=>{
  const {sql,call}=setup(),config=defaults();delete config.media;assert.deepEqual(validateHomepage(config).media,[]);
@@ -454,4 +454,30 @@ test('brand setup is authorized and idempotent; admin brand filter precedes pagi
  assert.equal((await call('/api/catalog?category=mellowisle-pens','GET',undefined,'')).data.products[0].sku,'brand-m');
  assert.equal((await call('/api/catalog?category=mellowisle-collaborations','GET',undefined,'')).data.products[0].sku,'brand-m2');
  assert.equal((await call('/api/admin/products?brand=mellowisle','GET',undefined,'member')).status,403);sql.close();
+});
+
+test('brands and artisans support independent illustrated posts without leaking into the journal',async()=>{
+ const {sql,call}=setup();
+ const base={id:'',version:0,status:'published',title:'職人測試',summary:'品牌介紹',date:'2026-12-23',cover:'/28731.jpg',source:'',blocks:[{type:'text',text:'職人圖文'},{type:'image',src:'/964161_0.jpg',caption:'作品照片'}]};
+ assert.equal((await call('/api/admin/content-entry','POST',{...base,kind:'artisan'},'member')).status,403);
+ const journal=(await call('/api/admin/content-entry','POST',{...base,kind:'blog'})).data.entry;
+ for(const kind of Object.keys(brandKinds)){
+  assert.equal(contentPath(kind),'/brands.html?kind='+kind);
+  const draft=(await call('/api/admin/content-entry','POST',{...base,kind,status:'draft'})).data.entry;
+  assert.equal((await call('/api/content?kind='+kind,'GET',undefined,'')).data.entries.length,0);
+  assert.equal((await call('/api/content-entry?id='+draft.id,'GET',undefined,'')).status,404);
+  const published=(await call('/api/admin/content-entry','POST',{...draft,status:'published'})).data.entry;
+  assert.equal((await call('/api/content?kind='+kind,'GET',undefined,'')).data.entries[0].id,published.id);
+  assert.deepEqual((await call('/api/content-entry?id='+draft.id,'GET',undefined,'')).data.entry.blocks,base.blocks);
+  assert.equal((await call('/api/admin/content?kind='+kind)).data.entries.length,1);
+  assert.equal((await call('/api/admin/content-entry','POST',{...published,status:'archived'})).status,200);
+  assert.equal((await call('/api/content?kind='+kind,'GET',undefined,'')).data.entries.length,0);
+  assert.equal((await call('/api/admin/content-entry','POST',{...base,kind})).status,200);
+ }
+ assert.deepEqual((await call('/api/content','GET',undefined,'')).data.entries.map(e=>e.id),[journal.id]);
+ assert.deepEqual((await call('/api/admin/content')).data.entries.map(e=>e.id),[journal.id]);
+ assert.equal(Object.keys(brandKinds).length,4);
+ assert.match(readFileSync(new URL('./brands.html',import.meta.url),'utf8'),/data-content-page="brands"/);
+ assert.ok(readFileSync(new URL('./index.html',import.meta.url),'utf8').includes('href="/brands.html">品牌與職人'));
+ sql.close();
 });
