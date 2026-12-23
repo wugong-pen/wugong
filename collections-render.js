@@ -1,28 +1,32 @@
 import {collectionCategories,validateCollections} from './homepage-collections.js';
-import {registerTranslation} from './i18n.js';
-let originalCards;
-export function renderCollections(value){
- const root=document.querySelector('#collections .cards');if(!root)return;
- originalCards??=[...root.childNodes].map(n=>n.cloneNode(true));
- if(value===undefined){root.replaceChildren(...originalCards.map(n=>n.cloneNode(true)));root.style.display='';return;}
- const items=validateCollections(value);
- root.replaceChildren();root.style.display='block';
+import {registerTranslation,localize} from './i18n.js';
+
+export function collectionPath(category){
+ if(!Object.hasOwn(collectionCategories,category))throw Error('找不到此作品分類');
+ return '/collection.html?'+new URLSearchParams({category});
+}
+export function collectionEntries(value,category){
+ collectionPath(category);
+ return (validateCollections(value)??[]).filter(item=>item.category===category&&item.enabled);
+}
+function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
+export function renderCollectionPage(root,value,category){
+ const items=collectionEntries(value,category);
+ root.replaceChildren();
  registerTranslation('作品陸續更新中','New works coming soon');
- for(const [category,label] of Object.entries(collectionCategories)){
-  const section=document.createElement('section');section.className='collection-group';
-  const heading=document.createElement('h3');heading.textContent=label;section.append(heading);
-  const grid=document.createElement('div');grid.className='collection-showcase';section.append(grid);
-  const selected=items.filter(i=>i.category===category&&i.enabled);
-  for(const item of selected){
-   for(const key of ['title','description','badge'])if(item[key+'En'])registerTranslation(item[key],item[key+'En']);
-   const card=document.createElement('article');card.className='card';
-   const gallery=document.createElement('div');gallery.className='collection-gallery';
-   for(const [i,src] of item.images.entries()){const img=document.createElement('img');img.src=src;img.alt=item.title+(i?' '+(i+1):'');img.loading='lazy';gallery.append(img);}
-   card.append(gallery);
-   for(const [tag,key] of [['span','badge'],['h4','title'],['p','description']])if(item[key]){const el=document.createElement(tag);el.textContent=item[key];card.append(el);}
-   grid.append(card);
+ for(const item of items){
+  for(const key of ['title','description','badge'])if(item[key+'En'])registerTranslation(item[key],item[key+'En']);
+  const article=node('article');article.className='collection-article';
+  if(item.badge){const badge=node('p',item.badge);badge.className='collection-badge';article.append(badge);}
+  article.append(node('h2',item.title));
+  const gallery=node('div');gallery.className='collection-gallery';
+  for(const [i,src] of item.images.entries()){
+   const img=node('img');img.src=src;img.alt=item.title+(i?' '+(i+1):'');img.loading='lazy';gallery.append(img);
   }
-  if(!selected.length){const p=document.createElement('p');p.textContent='作品陸續更新中';section.append(p);}
-  root.append(section);
+  article.append(gallery);
+  if(item.description){const description=node('p',item.description);description.className='collection-description';article.append(description);}
+  root.append(article);
  }
+ if(!items.length){const empty=node('p','作品陸續更新中');empty.className='collection-empty';root.append(empty);}
+ localize(root);
 }

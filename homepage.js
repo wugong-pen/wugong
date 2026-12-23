@@ -1,7 +1,9 @@
-import {renderCollections} from './collections-render.js';
+import {registerTranslation,localize} from './i18n.js';
 import {renderSocial,socialDefaults} from './homepage-social.js';
 import {applyHomepage} from './homepage-config.js';
 import {renderHomepageMedia} from './homepage-media.js';
+
+registerTranslation('查看作品','View works');localize();
 
 const shopBrandLinks = [...document.querySelectorAll('#shop .brand-nav a')];
 function updateShopBrandLink() {
@@ -22,7 +24,7 @@ for (const link of shopBrandLinks) link.addEventListener('click', event => {
 });
 updateShopBrandLink();
 
-function apply(config){renderSocial(config.social);applyHomepage(config);renderCollections(config.collections);renderHomepageMedia(config.media||[]);}
+function apply(config){renderSocial(config.social);applyHomepage(config);renderHomepageMedia(config.media||[]);}
 const preview=new URLSearchParams(location.search).get('homepage-preview')==='1'&&parent!==window;
 if(preview){
  document.addEventListener('click',e=>{if(e.target.closest('#homepage-media'))return;e.preventDefault();e.stopImmediatePropagation();},true);

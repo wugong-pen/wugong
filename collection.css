@@ -1,0 +1,12 @@
+.collection-page{max-width:1100px;margin:48px auto 80px}
+.collection-page>.eyebrow{letter-spacing:.2em;font-size:14px}
+.collection-page h1{font-size:clamp(30px,5vw,48px);font-family:Georgia,"Noto Serif TC",serif;margin:12px 0}
+.collection-page .content-tabs{border-bottom:1px solid #484035;padding-bottom:24px}
+.collection-article{max-width:860px;margin:32px auto 64px;padding:clamp(20px,4vw,40px);border:1px solid #484035;border-radius:6px;background:#191815}
+.collection-article h2{font-size:clamp(24px,4vw,36px);font-family:Georgia,"Noto Serif TC",serif;line-height:1.4;margin:8px 0 22px;color:#f5eee1}
+.collection-badge{margin:0;color:#d6b57f;font-size:15px;letter-spacing:.08em}
+.collection-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.collection-gallery img{display:block;width:100%;height:auto;max-height:700px;object-fit:contain;background:#111;border-radius:4px}
+.collection-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;line-height:1.9;margin:28px 0 0;color:#ddd2bf}
+.collection-empty{padding:48px 0;color:#b9ad99;text-align:center}
+@media(max-width:600px){.collection-page{margin-top:28px}.collection-description{font-size:16px}.collection-gallery{grid-template-columns:1fr}}

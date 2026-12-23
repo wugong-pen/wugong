@@ -3,7 +3,7 @@ import {upload} from './admin-home-media.js';
 export function renderCollectionsEditor({parent,draft,node,field,button,changed,run,message}){
  const root=node('section');root.id='collections-editor';parent.append(root);
  function draw(){
-  root.replaceChildren(node('h2','作品系列：獨立圖文介紹'),node('p','手工鋼筆、手工墨水、工藝收藏皆可直接新增作品介紹及照片，不需上架商品、連結商品或設定售價。修改後按「儲存首頁」才會發布。'));
+  root.replaceChildren(node('h2','作品系列：獨立圖文介紹'),node('p','手工鋼筆、手工墨水、工藝收藏皆可直接新增作品介紹及照片，不需上架商品、連結商品或設定售價。首頁僅顯示三個分類入口；修改後按「儲存首頁」才會發布至各自的作品分頁。'));
   for(const [category,label]of Object.entries(collectionCategories)){
    const group=node('fieldset');group.append(node('legend',label));root.append(group);
    group.append(button('＋ 新增'+label+'圖文',()=>{
