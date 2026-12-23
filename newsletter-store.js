@@ -46,7 +46,7 @@ export async function manageNewsletters(request,env,url,admin,readBody){
   const counts=await env.DB.prepare("SELECT COALESCE(n.state,'waiting') AS state,count(*) AS total FROM newsletter_recipients r LEFT JOIN order_notifications n ON n.id='newsletter/'||r.campaign_id||'/'||r.member_id WHERE r.campaign_id=? GROUP BY COALESCE(n.state,'waiting')").bind(id).all();
   const page=Number(url.searchParams.get('page')||1);if(!Number.isInteger(page)||page<1||page>10000)fail(400,'頁碼不正確');
   const records=await env.DB.prepare("SELECT r.email,COALESCE(n.state,'waiting') AS state,n.sent_at,n.last_error FROM newsletter_recipients r LEFT JOIN order_notifications n ON n.id='newsletter/'||r.campaign_id||'/'||r.member_id WHERE r.campaign_id=? ORDER BY r.email LIMIT 21 OFFSET ?").bind(id,(page-1)*20).all();
-  const previews=await env.DB.prepare("SELECT state,sent_at,last_error FROM order_notifications WHERE id LIKE ? ORDER BY created_at DESC LIMIT 5").bind('newsletter-preview/'+id+'/%').all();
+  const previews=await env.DB.prepare("SELECT state,sent_at,last_error FROM order_notifications WHERE instr(id,?)=1 ORDER BY created_at DESC LIMIT 5").bind('newsletter-preview/'+id+'/').all();
   return {campaign:d,counts:counts.results,records:records.results.slice(0,20),hasMore:records.results.length>20,previews:previews.results,configured:notificationConfigured(env)};
  }
  if(request.method!=='POST')fail(405,'不支援此操作');
