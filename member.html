@@ -32,6 +32,7 @@
         <p class="hint" id="passwordHint">8 個字元以上，至少包含一個英文字母與數字</p>
         <label>再次輸入密碼<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128"></label>
         <label>姓名<input name="name" autocomplete="name" required maxlength="100"></label>
+        <label>吾鋼實體會員卡編號（選填）<input name="physicalCardNumber" maxlength="60" autocomplete="off"></label><p class="hint">若已持有舊版紙本會員卡，請填寫卡號，待管理員核對後即可享會員卡優惠。沒有會員卡可留空。</p>
         <div class="two"><label>生日<input name="birthday" type="date" autocomplete="bday" min="1900-01-01" required></label><label>國家／地區<select name="country" autocomplete="country" required></select></label></div>
         <p class="hint">姓名、生日與國家儲存於會員資料；生日不公開，也不作為密碼找回的驗證方式。可於會員中心修改。</p>
         <label class="newsletter-choice" translate="no"><input name="newsletterConsent" type="checkbox">我願意接收新品與活動電子報（選填，可隨時退訂）。<br>I'd like to receive product news and event emails (optional; unsubscribe anytime).</label>
@@ -46,7 +47,7 @@
   <div class="account-heading"><div><h2 id="welcome"></h2><p id="accountEmail" class="hint"></p></div><button type="button" id="logout">登出</button></div>
   <div class="notice"><p id="emailStatus"></p><button id="resendVerification" type="button" hidden>重新寄送驗證信</button></div>
   <a id="continueCheckout" class="primary link-button" href="/checkout.html" hidden>繼續結帳 →</a>
-    <section id="memberCoupons" class="panel member-coupons" aria-labelledby="memberCouponsHeading">
+    <section class="panel" id="physical-card-panel"><h2>吾鋼實體會員卡</h2><p id="physical-card-status" role="status"></p><form id="physical-card-claim" hidden><label>補登舊版實體會員卡編號<input name="cardNumber" maxlength="60" required></label><button type="submit">送出卡號供核對</button></form><p class="hint">吾鋼鋼筆95折；吾鋼墨水與藏娥全品項9折。單筆吾鋼與藏娥商品折扣後滿 NT$6,000（不含運費）獲得會員卡，取得會員卡的該筆訂單不享卡片折扣。旅鼠宅工坊商品不享卡片折扣，也不計入滿額。</p></section><section id="memberCoupons" class="panel member-coupons" aria-labelledby="memberCouponsHeading">
       <div class="account-heading"><h2 id="memberCouponsHeading">我的優惠券</h2><button id="refreshCoupons" type="button">重新整理</button></div>
       <p class="hint">首次購買鋼筆時，系統會依收件國家自動套用一張首購贈品券，無須輸入折扣碼。</p>
       <p id="memberCouponStatus" role="status"></p>

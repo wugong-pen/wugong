@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 let member=null,busy=false,expectedTotal=null,pendingOrder=null,pendingPayment=null;
 let couponCode='',firstCouponCode='',expectedFirstGift='',shippingReady=false,quoteSequence=0;
 const checkoutPhone=()=>manualStore()?.phone??$('phone').value;
-function applyQuote(d){expectedFirstGift=d.firstGiftKey;setStoreAmount(d.total-(d.shippingFee||0));shippingReady=d.shippingReady===true;expectedTotal=shippingReady?d.total:null;$('subtotal').textContent='NT$'+d.subtotal.toLocaleString();$('total').textContent=shippingReady?'NT$'+d.total.toLocaleString():'待確認運費';$('shippingSummary').textContent=shippingReady?'運費：NT$'+d.shippingFee.toLocaleString():d.shippingMessage;showFirstGift(d.firstGift,d.firstGiftReason);}
+function applyQuote(d){$('physicalCardDiscount').textContent='−NT$'+(d.memberCardDiscount||0).toLocaleString();$('physicalCardNotice').textContent=d.memberCard?.qualifies?'本筆符合吾鋼會員卡資格，卡片將隨商品寄出（本筆不適用會員卡折扣）。':d.memberCard?.couponOverrides?'系統已選擇折抵更多的優惠券，不另套用會員卡折扣。':d.memberCard?.cardOverrides?'系統已選擇會員卡優惠，未使用金額折價券。':'';expectedFirstGift=d.firstGiftKey;setStoreAmount(d.total-(d.shippingFee||0));shippingReady=d.shippingReady===true;expectedTotal=shippingReady?d.total:null;$('subtotal').textContent='NT$'+d.subtotal.toLocaleString();$('total').textContent=shippingReady?'NT$'+d.total.toLocaleString():'待確認運費';$('shippingSummary').textContent=shippingReady?'運費：NT$'+d.shippingFee.toLocaleString():d.shippingMessage;showFirstGift(d.firstGift,d.firstGiftReason);}
 const requestKey=crypto.randomUUID();
 const message=$('checkoutMessage');
 function show(value){message.textContent=value;}
@@ -16,7 +16,7 @@ function render(){const items=cart();void loadItemTranslations(items);$('orderIt
 
 const couponPanel=document.createElement('section');
 couponPanel.className='checkout-coupons';
-couponPanel.innerHTML='<h3>首購贈品優惠券</h3><p id="firstGiftSummary" role="status">正在確認首購優惠…</p><p id="firstGiftPhone" hidden>請填寫收件電話以確認首購贈品。</p><p><a href="/member.html#memberCoupons">查看我的優惠券</a></p><label for="checkoutCoupon">優惠券折扣碼</label><input id="checkoutCoupon" maxlength="40"><label for="firstCoupon">首購券代碼（選填）</label><input id="firstCoupon" maxlength="40"><button type="button" id="applyCoupon">套用／清除優惠券</button><p id="couponSummary"></p><p>首購贈品每位會員、每支收件電話限一次；未完成訂單會先保留資格，取消後恢復。如贈品送完，將以其他贈品替代。海外替代贈品不含墨水。</p><p>一般優惠券：輸入折扣碼後按套用，每張訂單限一張。可同時使用一張一般優惠券與一張首購券，每位會員每券限一次，首購優惠合計也限一次。指定首購券會取代自動首購贈品；留空則依收件國家使用預設贈品。</p>';
+couponPanel.innerHTML='<h3>首購贈品優惠券</h3><p id="firstGiftSummary" role="status">正在確認首購優惠…</p><p id="firstGiftPhone" hidden>請填寫收件電話以確認首購贈品。</p><p><a href="/member.html#memberCoupons">查看我的優惠券</a></p><label for="checkoutCoupon">優惠券折扣碼</label><input id="checkoutCoupon" maxlength="40"><label for="firstCoupon">首購券代碼（選填）</label><input id="firstCoupon" maxlength="40"><button type="button" id="applyCoupon">套用／清除優惠券</button><p id="couponSummary"></p><p>首購贈品每位會員、每支收件電話限一次；未完成訂單會先保留資格，取消後恢復。如贈品送完，將以其他贈品替代。海外替代贈品不含墨水。</p><p>一般優惠券：輸入折扣碼後按套用，每張訂單限一張。可同時使用一張一般優惠券與一張首購券，每位會員每券限一次，首購優惠合計也限一次。金額折價券與吾鋼會員卡折扣由系統自動擇優，不重複折抵。指定首購券會取代自動首購贈品；留空則依收件國家使用預設贈品。</p>';
 $('orderItems').after(couponPanel);const shippingSummary=document.createElement('p');shippingSummary.id='shippingSummary';shippingSummary.setAttribute('role','status');couponPanel.after(shippingSummary);
 $('applyCoupon').onclick=async()=>{
  if(busy||pendingOrder)return;busy=true;shippingReady=false;const seq=++quoteSequence;$('submitOrder').disabled=true;$('applyCoupon').disabled=true;

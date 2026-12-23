@@ -87,3 +87,91 @@ export async function manageModules(request,env,url,m,body){
  }
  return null;
 }
+
+// Physical membership cards are independent of account IDs and warranty card numbers.
+export async function memberCardSchema(env){
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS physical_member_cards(member_id TEXT PRIMARY KEY,card_number TEXT NOT NULL COLLATE NOCASE,state TEXT NOT NULL CHECK(state IN ('pending','prepared','active')),issue_order TEXT,updated_at TEXT NOT NULL)").run();
+ await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS physical_cards_unique ON physical_member_cards(card_number COLLATE NOCASE) WHERE state IN ('prepared','active')").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS physical_card_orders(order_number TEXT PRIMARY KEY,member_id TEXT NOT NULL,qualifying_amount INTEGER NOT NULL,discount INTEGER NOT NULL,qualifies INTEGER NOT NULL,card_number TEXT)").run();
+}
+export function normalizeCardNumber(v){
+ if(v===undefined||v===null||v==='')return '';
+ if(typeof v!=='string'||v.trim().length>60||!/^[\p{L}\p{N} _.-]+$/u.test(v.trim()))fail(400,'請確認吾鋼會員卡編號');
+ return v.trim().toUpperCase();
+}
+export async function readMemberCard(env,id){
+ await memberCardSchema(env);
+ return await env.DB.prepare('SELECT card_number,state,issue_order,updated_at FROM physical_member_cards WHERE member_id=?').bind(id).first()||null;
+}
+export function cardRegistrationStatement(env,id,number){
+ return env.DB.prepare("INSERT INTO physical_member_cards(member_id,card_number,state,updated_at) SELECT ?,?,'pending',? WHERE EXISTS(SELECT 1 FROM members WHERE id=?)").bind(id,number,new Date().toISOString(),id);
+}
+export function cardEligibleItem(i){return i.categoryIds?.includes('wugong')||i.categoryIds?.includes('change');}
+export function cardDiscountRate(i){
+ if(i.categoryIds?.includes('mellowisle'))return 0;
+ if(i.categoryIds?.includes('change'))return 10;
+ if(i.categoryIds?.includes('wugong'))return i.category==='pen'?5:i.category==='ink'?10:0;
+ return 0;
+}
+export async function physicalCardOrder(env,number){
+ await memberCardSchema(env);
+ const row=await env.DB.prepare('SELECT c.member_id,c.qualifying_amount,c.discount,c.qualifies,c.card_number,o.status FROM physical_card_orders c JOIN orders o ON o.order_number=c.order_number WHERE c.order_number=?').bind(number).first();
+ if(!row)return null;
+ const card=await readMemberCard(env,row.member_id);
+ return {...row,card,needsCard:!!row.qualifies&&card?.state!=='active'};
+}
+export async function savePhysicalCard(env,admin,d){
+ const id=text(d.memberId,100),number=normalizeCardNumber(d.cardNumber);
+ if(!number)fail(400,'請填寫吾鋼會員卡編號');
+ const old=await readMemberCard(env,id);
+ if(!await env.DB.prepare('SELECT id FROM members WHERE id=? AND active=1').bind(id).first())fail(404,'找不到有效會員');
+ if(old?.state==='active')fail(409,'此會員已有啟用的會員卡，請勿重複發卡');
+ let state='active',issueOrder=null;
+ if(d.orderNumber){
+  issueOrder=text(d.orderNumber,60);const o=await physicalCardOrder(env,issueOrder);
+  if(!o?.qualifies||o.member_id!==id||o.status!=='paid')fail(409,'僅能為已付款且符合發卡條件的訂單登錄會員卡');
+  if(old?.state==='prepared'&&old.issue_order!==issueOrder)fail(409,'此會員已有其他待寄發會員卡訂單');
+  state='prepared';
+ }else{
+  if(old?.state==='prepared')fail(409,'新會員卡須隨指定訂單寄出後才啟用');
+  if(!old||old.state!=='pending')fail(409,'會員尚未提出舊卡資料');
+ }
+ try{await env.DB.batch([
+  env.DB.prepare("INSERT INTO physical_member_cards(member_id,card_number,state,issue_order,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET card_number=excluded.card_number,state=excluded.state,issue_order=excluded.issue_order,updated_at=excluded.updated_at WHERE physical_member_cards.state!='active' AND physical_member_cards.updated_at IS ?").bind(id,number,state,issueOrder,new Date().toISOString(),old?.updated_at||null),
+  check(env),audit(env,admin,'physical-card.save',id,old,{card_number:number,state,issue_order:issueOrder})
+ ]);}catch(e){if(String(e.message).includes('UNIQUE constraint failed'))fail(409,'此會員卡編號已使用，請核對');throw e;}
+ return readMemberCard(env,id);
+}
+export async function memberCardQuote(env,q,member){
+ const card=await readMemberCard(env,member),eligible=q.items.filter(cardEligibleItem),gross=eligible.reduce((n,i)=>n+i.price*i.quantity,0);
+ // Preserve coupons when the automatic card discount is at least as large. Gift coupons remain compatible.
+ const possible=card?.state==='active'?Math.floor(q.items.reduce((n,i)=>n+i.price*i.quantity*cardDiscountRate(i),0)/100):0;
+ const cardOverrides=possible>0&&q.discount>0&&possible>=q.discount;
+ if(cardOverrides){q.total+=q.discount;q.discount=0;q.coupon=null;}
+ const rateDiscount=q.discount>possible?0:possible;
+ // Allocate coupon discounts proportionally within the coupon's eligible lines only.
+ const c=q.coupon,scope=c?q.items.filter(i=>c.scope==='all'||(c.scope==='family'?i.family===c.target:(i.category===c.target||i.categoryIds?.includes(c.target)))):[];
+ const scoped=scope.reduce((n,i)=>n+i.price*i.quantity,0),scopedMember=scope.filter(cardEligibleItem).reduce((n,i)=>n+i.price*i.quantity,0);
+ const couponEligibleDiscount=scoped?Math.ceil(q.discount*scopedMember/scoped):0;
+ const qualifyingAmount=Math.max(0,gross-couponEligibleDiscount);
+ q.total-=rateDiscount;
+ q.memberCardDiscount=rateDiscount;q.memberCard={state:card?.state||'none',qualifyingAmount,qualifies:card?.state!=='active'&&qualifyingAmount>=6000,couponOverrides:possible>0&&q.discount>possible,cardOverrides};
+ q.memberCardVersion=card?.state==='active'?card.card_number:'';
+ return q;
+}
+export function memberCardOrderStatements(env,q,id,number){
+ return [
+  env.DB.prepare("INSERT INTO catalog_checks(ok) SELECT CASE WHEN COALESCE((SELECT card_number FROM physical_member_cards WHERE member_id=? AND state='active'),'')=? THEN 1 ELSE 0 END").bind(id,q.memberCardVersion),
+  env.DB.prepare('INSERT INTO physical_card_orders(order_number,member_id,qualifying_amount,discount,qualifies,card_number) VALUES (?,?,?,?,?,?)').bind(number,id,q.memberCard.qualifyingAmount,q.memberCardDiscount,q.memberCard.qualifies?1:0,q.memberCardVersion||null)
+ ];
+}
+export async function memberCardShipment(env,number){
+ const info=await physicalCardOrder(env,number);
+ if(!info?.qualifies)return [];
+ if(info.card?.state==='active')return [];
+ if(info.card?.state!=='prepared'||info.card.issue_order!==number)fail(409,'此訂單符合吾鋼會員卡資格，請先登錄隨貨寄出的實體會員卡編號');
+ return [
+  env.DB.prepare("UPDATE physical_member_cards SET state='active',updated_at=? WHERE member_id=? AND state='prepared' AND issue_order=? AND EXISTS(SELECT 1 FROM orders WHERE order_number=? AND status='shipped')").bind(new Date().toISOString(),info.member_id,number,number),
+  check(env)
+ ];
+}

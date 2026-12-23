@@ -9,7 +9,7 @@ import {shippingRegions,shippingQuote,shippingStatements,startStoreMap,storeMapR
 import {firstGiftQuote,firstGiftDetails,firstGiftKey,firstGiftStatements,firstSchema,giftPhone,giftNotice,memberFirstGifts} from './first-purchase.js';
 import {readHomepage,manageHomepage,retireHomepageCollections} from './homepage-store.js';
 import {publicContent,manageContent} from './content-store.js';
-import {discountQuote,couponStatements} from './modules.js';
+import {discountQuote,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
 import {expireReservations,checkStock,reserveStatements} from './inventory.js';
 import {bankConfig,methods,start,confirm,reconcilePayments} from './payments.js';
 import {quote,paymentForm,notify,sandbox,reconcileEcpay} from './ecpay.js';
@@ -114,6 +114,8 @@ async function adminApi(request,env,url,ctx) {
     return json({success:true},200,{'Set-Cookie':adminCookie('',0)});
   }
   const m=await adminSession(request,env);
+  if(path==='/api/admin/physical-card'&&method==='GET')return json({success:true,card:await readMemberCard(env,text(url.searchParams.get('member'),100,'會員'))});
+  if(path==='/api/admin/physical-card'&&method==='POST'){await rate(env,'physical-card-admin:'+m.id,60);return json({success:true,card:await savePhysicalCard(env,m,await body(request))});}
   if(path==='/api/admin/inquiries'&&method==='GET')return json({success:true,...await listInquiries(env,Number(url.searchParams.get('page')||1))});
   if(path==='/api/admin/order-messages'){if(method!=='GET')await rate(env,'admin-message:'+m.id,60);const result=await orderConversation(request,env,url,m,true,body);if(result.queued){const task=drainNotifications(env).catch(()=>console.error('Conversation email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;}return json(result);}
   if(path==='/api/admin/logistics'){if(method!=='GET')await rate(env,`admin-logistics:${m.id}`,40);return json({success:true,...await manageLogistics(request,env,url,m,body)});}
@@ -146,7 +148,7 @@ async function adminApi(request,env,url,ctx) {
   if(path.startsWith('/api/admin/orders/')&&method==='GET') {
     let number;try{number=decodeURIComponent(path.slice('/api/admin/orders/'.length));}catch{fail(400,'訂單編號不正確');}
     const order=await env.DB.prepare(base+' WHERE o.order_number=?').bind(text(number,60,'訂單編號')).first();
-    if(!order)fail(404,'找不到此訂單');return json({success:true,order:{...order,live_mode:liveEnabled(env),factory_date:await factoryDateForOrder(env,order.order_number),invoice:order.payment==='paypal_invoice'?await readInvoice(env,order.order_number):null}});
+    if(!order)fail(404,'找不到此訂單');return json({success:true,order:{...order,live_mode:liveEnabled(env),factory_date:await factoryDateForOrder(env,order.order_number),physicalCard:await physicalCardOrder(env,order.order_number),invoice:order.payment==='paypal_invoice'?await readInvoice(env,order.order_number):null}});
   }
   if((path==='/api/admin/order/status'||path==='/api/order/status')&&method==='POST') {
     await rate(env,`admin-update:${m.id}`,100);
@@ -174,10 +176,11 @@ async function adminApi(request,env,url,ctx) {
     if(!Object.hasOwn(transitions,data.expectedStatus)||transitions[data.expectedStatus]!==data.status)fail(409,'只能將已付款訂單標記出貨，或將已出貨訂單標記完成');
     const id=crypto.randomUUID();
     const shipment=data.status==='shipped'?await shipmentNotification(env,number,id,data.factoryDate):[];
+    const cardShipment=data.status==='shipped'&&data.expectedStatus==='paid'?await memberCardShipment(env,number):[];
     const results=await env.DB.batch([
       env.DB.prepare('INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM orders WHERE order_number=? AND status=?)').bind(id,m.id,'order.status',number,data.expectedStatus,data.status,new Date().toISOString(),number,data.expectedStatus),
       env.DB.prepare('UPDATE orders SET status=? WHERE order_number=? AND status=? AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)').bind(data.status,number,data.expectedStatus,id),
-      ...shipment
+      ...cardShipment,...shipment
     ]);
     if(!results[1].meta.changes)fail(409,'訂單狀態已變更或訂單不存在，請重新整理');
     if(shipment.length){const delivery=drainNotifications(env).catch(()=>console.error('Buyer notification delivery deferred'));if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;}
@@ -239,6 +242,8 @@ async function api(request,env,url,ctx) {
   if(path==='/api/cvs/start'&&method==='POST'){const m=await session(request,env);await rate(env,`cvs:${m.id}`,30);return json({success:true,...await startStoreMap(env,m,await body(request),url.origin)});}
   if(path==='/api/cvs/selection'&&method==='GET'){const m=await session(request,env);return json({success:true,store:await selectedStore(env,m,url.searchParams.get('token'))});}
   if(path==='/api/member'&&method==='GET') {const m=await session(request,env,false);return json({success:true,member:m?publicMember(m):null,emailAvailable:mailAvailable(env,url)});}
+  if(path==='/api/member/physical-card'&&method==='POST'){const m=await session(request,env);await rate(env,'card-claim:'+m.id,5);const number=normalizeCardNumber((await body(request)).cardNumber);if(!number)fail(400,'請填寫吾鋼會員卡編號');if(await readMemberCard(env,m.id))fail(409,'已有會員卡資料，請聯絡客服');try{await cardRegistrationStatement(env,m.id,number).run();}catch(e){if(String(e.message).includes('UNIQUE constraint failed'))fail(409,'已有會員卡資料，請聯絡客服');throw e;}return json({success:true,card:await readMemberCard(env,m.id)});}
+  if(path==='/api/member/physical-card'&&method==='GET'){const m=await session(request,env);return json({success:true,card:await readMemberCard(env,m.id)});}
   if(path==='/api/member/coupons'&&method==='GET'){
     const m=await session(request,env);
     return json({success:true,...await memberFirstGifts(env,m.id)});
@@ -266,7 +271,7 @@ async function api(request,env,url,ctx) {
     const m={id:crypto.randomUUID(),email:address,...p,created_at:stamp};
     m.password_hash=await hashPassword(secret);
     const registration=env.DB.prepare('INSERT OR IGNORE INTO members(id,email,password_hash,name,birthday,country,phone,address,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(m.id,address,m.password_hash,p.name,p.birthday,p.country,p.phone,p.address,stamp,stamp);
-    let result;if(data.newsletterConsent){await newsletterSchema(env);[result]=await env.DB.batch([registration,newsletterPreferenceStatement(env,m,true)]);}else result=await registration.run();
+    const physicalNumber=normalizeCardNumber(data.physicalCardNumber);const statements=[registration];if(physicalNumber){await memberCardSchema(env);statements.push(cardRegistrationStatement(env,m.id,physicalNumber));}if(data.newsletterConsent){await newsletterSchema(env);statements.push(newsletterPreferenceStatement(env,m,true));}const [result]=await env.DB.batch(statements);
     if(!result.meta.changes) fail(409,'無法使用這個電子郵件註冊；若已有帳號，請登入');
     let verificationSent=false;
     if(mailAvailable(env,url)){try{await sendMemberEmail(env,m,'verify',url);verificationSent=true;}catch{console.error('Registration verification email delivery failed');}}
@@ -325,7 +330,7 @@ async function api(request,env,url,ctx) {
     if(!result.meta.changes)fail(409,'匯款期限已過或尚未取得匯款資料');
     return json({success:true,message:'已收到回報，待人工核對；回報不代表付款完成'});
   }
-  if(path==='/api/checkout/quote'&&method==='POST'){const m=await session(request,env);sandbox(env);await expireReservations(env);const d=await body(request),q=await discountQuote(env,await catalogQuote(env,d.items),d.coupon,m.id);await checkStock(env,q.items);if(d.country&&!COUNTRY_CODES.includes(d.country))fail(400,'請選擇收件國家');if(d.country&&d.country!=='TW'&&q.coupon?.gift_kind==='ink'&&q.coupon?.kind==='gift')fail(400,'墨水贈品僅寄送台灣');const {gift:firstGift,reason:firstGiftReason}=await firstGiftDetails(env,q.items,m.id,d.country,d.firstCoupon,d.phone);await shippingQuote(env,q,d.country);return json({success:true,...q,firstGift,firstGiftReason,firstGiftKey:firstGiftKey(firstGift),giftNotice,coupon:q.coupon?.code||null});}
+  if(path==='/api/checkout/quote'&&method==='POST'){const m=await session(request,env);sandbox(env);await expireReservations(env);const d=await body(request),q=await memberCardQuote(env,await discountQuote(env,await catalogQuote(env,d.items),d.coupon,m.id),m.id);await checkStock(env,q.items);if(d.country&&!COUNTRY_CODES.includes(d.country))fail(400,'請選擇收件國家');if(d.country&&d.country!=='TW'&&q.coupon?.gift_kind==='ink'&&q.coupon?.kind==='gift')fail(400,'墨水贈品僅寄送台灣');const {gift:firstGift,reason:firstGiftReason}=await firstGiftDetails(env,q.items,m.id,d.country,d.firstCoupon,d.phone);await shippingQuote(env,q,d.country);return json({success:true,...q,firstGift,firstGiftReason,firstGiftKey:firstGiftKey(firstGift),giftNotice,coupon:q.coupon?.code||null});}
   if(path==='/api/payments/ecpay/start'&&method==='POST'){
     const m=await session(request,env);sandbox(env);const data=await body(request);
     const order=await env.DB.prepare('SELECT o.* FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?').bind(text(data.orderNumber,60,'訂單編號'),m.id).first();
@@ -348,7 +353,7 @@ async function api(request,env,url,ctx) {
     if(!COUNTRY_CODES.includes(c.country))fail(400,'請選擇收件國家／地區');
     sandbox(env);
     await expireReservations(env);
-    const q=await shippingQuote(env,await discountQuote(env,await catalogQuote(env,order.items),order.coupon,m.id),c.country,true),{items,total}=q;
+    const q=await shippingQuote(env,await memberCardQuote(env,await discountQuote(env,await catalogQuote(env,order.items),order.coupon,m.id),m.id),c.country,true),{items,total}=q;
     if(store&&total-q.shippingFee>20000)fail(400,'商品金額超過 NT$20,000，請選擇郵局包裹或聯絡我們安排人工超商取貨');
     if(manual&&total-q.shippingFee<=20000)fail(400,'請使用超商地圖選店');
     if(c.country!=='TW'&&(items.some(i=>i.category==='ink')||q.coupon?.kind==='gift'&&q.coupon.gift_kind==='ink'))fail(400,'墨水（含贈品）僅寄送台灣，請移除墨水商品或更換優惠券後再結帳');
@@ -373,11 +378,11 @@ async function api(request,env,url,ctx) {
       number=prefix+String(sequence).padStart(3,'0');
       try{await env.DB.batch([
       ...catalogGuards(env,items),
-      env.DB.prepare('INSERT INTO orders(order_number,customer_name,phone,email,address,shipping,payment,note,items,total,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(number,name,phone,m.email,address,shipping,payment,note+'\n配送運費：NT$'+q.shippingFee+(q.gift?'\n優惠券贈品：'+q.gift:'')+(firstGift?'\n首購贈品'+(firstGift.code?'（'+firstGift.code+'）':'')+'：'+firstGift.description+'\n'+giftNotice:''),JSON.stringify(items),total,'pending',createdAt),
-      notificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,country:c.country,items,total,payment,shipping,address,note}),
+      env.DB.prepare('INSERT INTO orders(order_number,customer_name,phone,email,address,shipping,payment,note,items,total,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(number,name,phone,m.email,address,shipping,payment,note+'\n吾鋼會員卡折抵：NT$'+q.memberCardDiscount+(q.memberCard.qualifies?'\n符合吾鋼會員卡發卡資格（須隨貨寄出）':'')+'\n配送運費：NT$'+q.shippingFee+(q.gift?'\n優惠券贈品：'+q.gift:'')+(firstGift?'\n首購贈品'+(firstGift.code?'（'+firstGift.code+'）':'')+'：'+firstGift.description+'\n'+giftNotice:''),JSON.stringify(items),total,'pending',createdAt),
+      notificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,country:c.country,items,total,payment,shipping,address,note:note+(q.memberCard.qualifies?"\n本單符合吾鋼會員卡資格，請於後台登錄實體卡號並隨貨寄出。":"")+(q.memberCardDiscount?"\n會員卡折抵 NT$"+q.memberCardDiscount:"")}),
       buyerNotificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,items,total,payment,bank,dueAt,shipping,address},'confirmed'),
       env.DB.prepare('INSERT INTO member_orders(order_number,member_id,shipping_country,request_key) VALUES (?,?,?,?)').bind(number,m.id,c.country,key),
-      ...storeStatements(env,store,m,number),...shippingStatements(env,q,number),...reserveStatements(env,number,items,payment),
+      ...memberCardOrderStatements(env,q,m.id,number),...storeStatements(env,store,m,number),...shippingStatements(env,q,number),...reserveStatements(env,number,items,payment),
       ...(liveEnabled(env)?[env.DB.prepare('INSERT INTO live_orders(order_number,created_at) VALUES (?,?)').bind(number,createdAt)]:[]),
       ...(bank&&liveEnabled(env)?[env.DB.prepare("INSERT INTO payment_attempts(order_number,provider,state,bank_details,due_at) VALUES (?,'bank',?,?,?)").bind(number,crypto.randomUUID(),JSON.stringify(bank),dueAt),env.DB.prepare("UPDATE checkout_reservations SET state='paying',expires_at=? WHERE order_number=?").bind(dueAt,number)]:[]),...couponStatements(env,q,m.id,number),...firstGiftStatements(env,firstGift,m.id,number,giftPhone(phone,c.country))
       ]);break;}catch(error){
