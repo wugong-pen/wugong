@@ -19,7 +19,7 @@ ECPAY_MERCHANT_ID = "3442057"
 ECPAY_TWQR_ENABLED = "true"
 PAYMENT_ORIGIN = "https://wugong-test.wugong-pen.workers.dev"
 MAIL_FROM = "WUGONG <noreply@mail.wugong-pen.com>"
-MAIL_ORIGIN = "https://wugong-test.wugong-pen.workers.dev"
+MAIL_ORIGIN = "https://wugong-pen.com"
 
 [[d1_databases]]
 binding = "DB"
