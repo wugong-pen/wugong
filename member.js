@@ -46,7 +46,7 @@ async function loadCoupons(){
  list.replaceChildren();
  status.textContent='正在載入優惠券…';
  try{
-  const {state,offers}=await api('/api/member/coupons');
+  const {state,offers,birthdayCoupons=[]}=await api('/api/member/coupons');
   if(!current())return;
   status.textContent={
    available:offers.some(o=>o.active)?'您目前有首購資格，結帳時會檢查收件電話。':'目前沒有開放的首購贈品優惠。',
@@ -54,6 +54,12 @@ async function loadCoupons(){
    used:'您的首購贈品已領取。',
    ineligible:'已有鋼筆購買紀錄，首購優惠不再適用。'
   }[state];
+  for(const coupon of birthdayCoupons){
+   const item=node('li','');const expires=new Date(coupon.ends).toLocaleString(document.documentElement.lang==='en'?'en-US':'zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+   item.append(node('strong','生日專屬優惠券｜8 折'),node('span','吾鋼與藏娥全品項，不限金額；旅鼠宅工坊與運費不適用。'),node('span',coupon.code,'birthday-coupon-code'),node('span','有效期限（台灣時間）：'+expires,'hint'),node('span',({available:'可使用',reserved:'訂單保留中',used:'已使用',expired:'已到期',inactive:'已停用'})[coupon.state],'hint'));
+   if(coupon.state==='available'){const copy=node('button','複製優惠碼');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(coupon.code);copy.textContent='已複製';}catch{copy.textContent='請手動複製優惠碼';}};item.append(copy);}
+   list.append(item);
+  }
   for(const offer of offers){
    const item=node('li','');
    item.append(node('strong',offer.title),node('span',offer.description),node('span',offer.region==='TW'?'台灣收件':'海外收件','hint'));

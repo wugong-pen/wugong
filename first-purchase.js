@@ -110,7 +110,7 @@ async function manageFirstCodes(request,env,m,body){
  const d=await body(request);if(typeof d.code!=='string'||!/^[-A-Za-z0-9_]{1,40}$/.test(d.code)||!['TW','overseas','all'].includes(d.region)||!['ink','other'].includes(d.kind)||![0,1].includes(d.active)||!Number.isSafeInteger(d.version)||d.version<0)fail(400,'請確認首購券代碼、收件地區與設定');
  for(const [key,max]of [['title',100],['description',500]])if(typeof d[key]!=='string'||!d[key].trim()||d[key].length>max)fail(400,'請填寫優惠券名稱及贈品說明');
  if(d.kind==='ink'&&d.region!=='TW')fail(400,'墨水首購券只能設定為台灣收件');
- const code=d.code.toUpperCase(),old=await env.DB.prepare('SELECT * FROM first_purchase_codes WHERE code=?').bind(code).first();if((old?.version||0)!==d.version)fail(409,'首購券已更新，請重新載入');
+ const code=d.code.toUpperCase();if(code.startsWith('BDAY-'))fail(400,'生日券代碼由系統保留');const old=await env.DB.prepare('SELECT * FROM first_purchase_codes WHERE code=?').bind(code).first();if((old?.version||0)!==d.version)fail(409,'首購券已更新，請重新載入');
  if(await env.DB.prepare('SELECT 1 FROM promotions WHERE code=?').bind(code).first())fail(400,'此代碼已用於一般優惠券，請使用不同代碼');
  const next={code,title:d.title.trim(),description:d.description.trim(),region:d.region,kind:d.kind,active:d.active,version:d.version+1};
  const stmt=old?env.DB.prepare('UPDATE first_purchase_codes SET title=?,description=?,region=?,kind=?,active=?,version=version+1 WHERE code=? AND version=?').bind(next.title,next.description,d.region,d.kind,d.active,code,d.version):env.DB.prepare('INSERT INTO first_purchase_codes(title,description,region,kind,active,code,version) VALUES (?,?,?,?,?,?,1)').bind(next.title,next.description,d.region,d.kind,d.active,code);

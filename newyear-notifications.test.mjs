@@ -6,10 +6,10 @@ import {annualUnsubscribe,newYearSchema,newYearPayload,queueNewYearGreetings,que
 
 function setup(){
  const sql=new DatabaseSync(':memory:');
- sql.exec('CREATE TABLE members(id TEXT PRIMARY KEY,email TEXT,active INTEGER);CREATE TABLE member_orders(order_number TEXT,member_id TEXT);CREATE TABLE orders(order_number TEXT PRIMARY KEY,status TEXT,created_at TEXT);CREATE TABLE admin_audit(order_number TEXT,previous_status TEXT,next_status TEXT)');
+ sql.exec('CREATE TABLE members(id TEXT PRIMARY KEY,email TEXT,active INTEGER,birthday TEXT DEFAULT NULL);CREATE TABLE member_email_verified(member_id TEXT,verified_at INTEGER);CREATE TABLE promotions(code TEXT PRIMARY KEY,ends TEXT,active INTEGER);CREATE TABLE member_orders(order_number TEXT,member_id TEXT);CREATE TABLE orders(order_number TEXT PRIMARY KEY,status TEXT,created_at TEXT);CREATE TABLE admin_audit(order_number TEXT,previous_status TEXT,next_status TEXT)');
  const DB={prepare(q){let args=[];return {bind(...values){args=values;return this;},async first(){return sql.prepare(q).get(...args)||null;},async all(){return {results:sql.prepare(q).all(...args)};},async run(){return {meta:{changes:sql.prepare(q).run(...args).changes}};}};},async batch(ss){for(const s of ss)await s.run();}};
  const env={DB,APP_ENV:'production',RESEND_API_KEY:'fake',MAIL_FROM:'WUGONG <noreply@example.test>',MAIL_ORIGIN:'https://shop.example.test'};
- const buyer=(id,email,status='completed',active=1,created='2026-12-01T00:00:00.000Z')=>{sql.prepare('INSERT INTO members VALUES (?,?,?)').run(id,email,active);sql.prepare('INSERT INTO orders VALUES (?,?,?)').run(id,status,created);sql.prepare('INSERT INTO member_orders VALUES (?,?)').run(id,id);};
+ const buyer=(id,email,status='completed',active=1,created='2026-12-01T00:00:00.000Z')=>{sql.prepare('INSERT INTO members(id,email,active) VALUES (?,?,?)').run(id,email,active);sql.prepare('INSERT INTO orders VALUES (?,?,?)').run(id,status,created);sql.prepare('INSERT INTO member_orders VALUES (?,?)').run(id,id);};
  return {sql,env,buyer};
 }
 const start=Date.parse('2027-01-01T01:00:00Z');

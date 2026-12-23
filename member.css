@@ -6,3 +6,5 @@
 .member-coupons ul{margin:0;padding-inline-start:1.25rem}
 .member-coupons li+li{margin-top:8px}
 .member-coupons li span{display:block}
+
+.birthday-coupon-code{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

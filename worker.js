@@ -1,3 +1,4 @@
+import {memberBirthdayCoupons,queueBirthdayGreetings,birthdayUnsubscribe} from './birthday-coupons.js';
 import {queueInquiry,listInquiries} from './order-notifications.js';
 import {manageLogistics,logisticsNotify} from './logistics.js';
 import {liveEnabled,liveSchema,reportBank,confirmBank} from './live-payments.js';
@@ -246,7 +247,7 @@ async function api(request,env,url,ctx) {
   if(path==='/api/member/physical-card'&&method==='GET'){const m=await session(request,env);return json({success:true,card:await readMemberCard(env,m.id)});}
   if(path==='/api/member/coupons'&&method==='GET'){
     const m=await session(request,env);
-    return json({success:true,...await memberFirstGifts(env,m.id)});
+    return json({success:true,...await memberFirstGifts(env,m.id),birthdayCoupons:await memberBirthdayCoupons(env,m.id)});
   }
   if(path==='/api/member/order-messages'){const m=await session(request,env);if(method!=='GET')await rate(env,'buyer-message:'+m.id,30);const result=await orderConversation(request,env,url,m,false,body);if(result.queued){const task=drainNotifications(env).catch(()=>console.error('Conversation email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;}return json(result);}
   if(path==='/api/member/newsletter'){const m=await session(request,env);return json({success:true,...await memberNewsletter(request,env,m,method==='POST'?await body(request):null)});}
@@ -400,7 +401,7 @@ async function api(request,env,url,ctx) {
   fail(404,'找不到此功能');
 }
 export default {
-  async scheduled(event,env){await retireHomepageCollections(env).catch(e=>console.error("Collection retirement deferred",e.message));await queueNewYearGreetings(env);await prepareNewsletterDeliveries(env);await drainNotifications(env);if(env.APP_ENV==='staging'||liveEnabled(env)){await expireReservations(env);await reconcilePayments(env);await reconcileEcpay(env);}},
+  async scheduled(event,env){await retireHomepageCollections(env).catch(e=>console.error("Collection retirement deferred",e.message));await queueNewYearGreetings(env);await queueBirthdayGreetings(env).catch(e=>console.error('Birthday coupons deferred',e.message));await prepareNewsletterDeliveries(env);await drainNotifications(env);if(env.APP_ENV==='staging'||liveEnabled(env)){await expireReservations(env);await reconcilePayments(env);await reconcileEcpay(env);}},
   async fetch(request,env,ctx) {
     const url=new URL(request.url);
     try{
@@ -408,6 +409,7 @@ export default {
       if(url.pathname==='/logistics/notify')response=await logisticsNotify(request,env);
       else if(url.pathname==='/cvs/return')response=await storeMapReturn(request,env);
       else if(url.pathname==='/newsletter/unsubscribe')response=await newsletterUnsubscribe(request,env);
+      else if(url.pathname==='/birthday-greetings/unsubscribe')response=await birthdayUnsubscribe(request,env);
       else if(url.pathname==='/annual-greetings/unsubscribe')response=await annualUnsubscribe(request,env);
       else if(url.pathname==='/'&&url.searchParams.get('homepage-preview')==='1'&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/media/'))response=await publicCommerce(request,env,url)||new Response(null,{status:404});
