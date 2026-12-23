@@ -483,3 +483,22 @@ test('brands and artisans support independent illustrated posts without leaking 
  assert.ok(readFileSync(new URL('./index.html',import.meta.url),'utf8').includes('href="/brands.html">品牌與職人'));
  sql.close();
 });
+test('guest custom inquiries are durably queued to owner only, admin inbox protected, and validation rejects abuse',async()=>{
+ const {sql,call}=setup();
+ const d={brand:'wugong',name:'Inquiry Test',email:'visitor@example.test',country:'Japan',company:'',quantity:'1',details:'Custom nib please',consent:true,website:'',key:crypto.randomUUID()};
+ assert.equal((await call('/api/inquiries','POST',d,'',{Origin:'https://evil.test'})).status,403);
+ assert.equal((await call('/api/inquiries','POST',{...d,consent:false},'',{'CF-Connecting-IP':'1'})).status,400);
+ assert.equal((await call('/api/inquiries','POST',{...d,website:'spam'},'',{'CF-Connecting-IP':'1'})).status,400);
+ assert.equal((await call('/api/inquiries','POST',{...d,email:'not-email'},'',{'CF-Connecting-IP':'1'})).status,400);
+ assert.equal((await call('/api/inquiries','POST',d,'',{'CF-Connecting-IP':'2'})).status,200);
+ assert.equal((await call('/api/inquiries','POST',d,'',{'CF-Connecting-IP':'2'})).status,200);
+ assert.equal((await call('/api/inquiries','POST',{...d,details:'different'},'',{'CF-Connecting-IP':'2'})).status,409);
+ assert.equal((await call('/api/inquiries','POST',{...d,brand:'change',key:crypto.randomUUID(),company:'Test company',quantity:'100'},'',{'CF-Connecting-IP':'2'})).status,200);
+ assert.equal((await call('/api/admin/inquiries','GET',undefined,'')).status,403);
+ const inbox=(await call('/api/admin/inquiries')).data.inquiries;
+ assert.equal(inbox.length,2);assert.ok(inbox.some(x=>x.subject.includes('Corporate Gifts')));assert.ok(inbox.every(x=>x.state==='queued'&&x.email===d.email));
+ const rows=sql.prepare("SELECT payload FROM order_notifications WHERE id LIKE 'inquiry/%'").all();
+ assert.equal(rows.length,2);assert.ok(rows.every(x=>JSON.parse(x.payload).to[0]==='wugong.pen@gmail.com'&&JSON.parse(x.payload).reply_to===d.email));
+ assert.equal(sql.prepare('SELECT count(*) AS n FROM orders').get().n,0);
+ sql.close();
+});

@@ -46,7 +46,7 @@ export async function drainNotifications(env,send=fetch){
 export async function notificationStatus(env,number){
  await notificationSchema(env);
  const rows=await env.DB.prepare('SELECT id,order_number,state,attempts,next_attempt,last_error,created_at,sent_at FROM order_notifications WHERE (? IS NULL OR order_number=? OR id=? OR id=? OR id=? OR id=? OR id LIKE ? OR id LIKE ?) ORDER BY created_at DESC LIMIT 10').bind(number||null,number||null,'buyer-confirmed/'+number,'buyer-shipped/'+number,'buyer-care/'+number,'buyer-paid/'+number,'bank-report/'+number+'/%','order-message/'+number+'/%').all();
- return {recipient:ADMIN_EMAIL,configured:notificationConfigured(env),notifications:rows.results.map(r=>({...r,order_number:r.order_number||(r.id.startsWith('order-message/')?r.id.split('/')[1]:r.id.startsWith('newsletter')?'電子報':/^(buyer-preview|newyear-preview)\//.test(r.id)?'內容預覽':r.id.startsWith('buyer-newyear/')?r.id.split('/')[1]+' 新年問候':(r.id.startsWith('buyer-')||r.id.startsWith('bank-report/'))?r.id.split('/')[1]:null),kind:r.id.startsWith('order-message/')?'order_message':r.id.startsWith('bank-report/')?'bank_report':r.id.startsWith('buyer-paid/')?'buyer_paid':r.id.startsWith('newsletter')?'newsletter':r.id.startsWith('newyear-preview/')?'newyear_preview':r.id.startsWith('buyer-newyear/')?'buyer_newyear':r.id.startsWith('buyer-preview/')?'buyer_preview':r.id.startsWith('buyer-care/')?'buyer_care':r.id.startsWith('buyer-shipped/')?'buyer_shipped':r.id.startsWith('buyer-confirmed/')?'buyer_confirmed':'admin'}))};
+ return {recipient:ADMIN_EMAIL,configured:notificationConfigured(env),notifications:rows.results.map(r=>({...r,order_number:r.order_number||(r.id.startsWith('inquiry/')?'客製化詢問':r.id.startsWith('order-message/')?r.id.split('/')[1]:r.id.startsWith('newsletter')?'電子報':/^(buyer-preview|newyear-preview)\//.test(r.id)?'內容預覽':r.id.startsWith('buyer-newyear/')?r.id.split('/')[1]+' 新年問候':(r.id.startsWith('buyer-')||r.id.startsWith('bank-report/'))?r.id.split('/')[1]:null),kind:r.id.startsWith('inquiry/')?'inquiry':r.id.startsWith('order-message/')?'order_message':r.id.startsWith('bank-report/')?'bank_report':r.id.startsWith('buyer-paid/')?'buyer_paid':r.id.startsWith('newsletter')?'newsletter':r.id.startsWith('newyear-preview/')?'newyear_preview':r.id.startsWith('buyer-newyear/')?'buyer_newyear':r.id.startsWith('buyer-preview/')?'buyer_preview':r.id.startsWith('buyer-care/')?'buyer_care':r.id.startsWith('buyer-shipped/')?'buyer_shipped':r.id.startsWith('buyer-confirmed/')?'buyer_confirmed':'admin'}))};
 }
 export async function queueTestNotification(env){
  await notificationSchema(env);const id='notification-test/'+crypto.randomUUID();
@@ -208,4 +208,26 @@ export async function orderConversation(request,env,url,actor,admin,readBody){
  const statements=[env.DB.prepare('INSERT OR IGNORE INTO order_messages(message_key,order_number,role,actor_id,body,created_at) VALUES (?,?,?,?,?,?)').bind(key,number,role,actor.id,data.text.trim(),stamp),env.DB.prepare('INSERT OR IGNORE INTO order_notifications(id,payload,created_at) VALUES (?,?,?)').bind('order-message/'+number+'/'+key,JSON.stringify(payload),stamp)];
  if(admin)statements.push(env.DB.prepare("INSERT OR IGNORE INTO admin_audit(id,member_id,action,order_number,next_status,created_at) VALUES (?,?,'order.message.reply',?,'sent',?)").bind(key,actor.id,number,stamp));
  await env.DB.batch(statements);return {success:true,queued:true};
+}
+const invalidInquiry=()=>Object.assign(new Error('請確認詢問資料 / Please check your inquiry details.'),{status:400});
+const inquiryField=(v,max,required=true)=>{if(typeof v!=='string'||v.length>max||(required&&!v.trim()))throw invalidInquiry();return v.trim();};
+export async function queueInquiry(env,d){
+ if(!['wugong','change'].includes(d.brand)||d.consent!==true||!/^[a-f0-9-]{36}$/.test(d.key||'')||d.website)throw invalidInquiry();
+ const name=inquiryField(d.name,100),email=inquiryField(d.email,254),company=inquiryField(d.company??'',120,false),country=inquiryField(d.country??'',100,false),quantity=inquiryField(d.quantity??'',80,false),details=inquiryField(d.details,3000);
+ if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)||/[\r\n]/.test(email))throw invalidInquiry();
+ const brand=d.brand==='wugong'?'吾鋼 客製化需求 / WUGONG Bespoke':'藏娥 企業訂製 / Chang’e Corporate Gifts';
+ const id='inquiry/'+d.key;
+ const payload={from:env.MAIL_FROM||'WUGONG <noreply@mail.wugong-pen.com>',to:[ADMIN_EMAIL],reply_to:email,subject:'【官網詢問】'+brand,text:`${brand}\n\n姓名 / Name: ${name}\nEmail: ${email}\n公司 / Company: ${company||'—'}\n國家／地區 / Country or region: ${country||'—'}\n預計數量 / Quantity: ${quantity||'—'}\n\n需求 / Details:\n${details}\n\n直接回覆此信可聯絡客人。此詢問不是訂單或付款承諾。\nReply directly to contact the customer. This inquiry is not an order or payment commitment.`};
+ await notificationSchema(env);
+ const stamp=new Date().toISOString(),serialized=JSON.stringify(payload);
+ await env.DB.prepare('INSERT INTO order_notifications(id,payload,created_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,serialized,stamp).run();
+ const row=await env.DB.prepare('SELECT payload FROM order_notifications WHERE id=?').bind(id).first();
+ if(row?.payload!==serialized)throw Object.assign(new Error('請重新整理表單 / Please reload the form.'),{status:409});
+ return {reference:d.key};
+}
+export async function listInquiries(env,page){
+ if(!Number.isSafeInteger(page)||page<1||page>10000)throw invalidInquiry();
+ await notificationSchema(env);
+ const rows=(await env.DB.prepare("SELECT id,payload,state,created_at,sent_at,last_error FROM order_notifications WHERE id LIKE 'inquiry/%' ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET ?").bind((page-1)*30).all()).results;
+ return {hasMore:rows.length>30,inquiries:rows.slice(0,30).map(({payload,...r})=>{const p=JSON.parse(payload);return {...r,subject:p.subject,email:p.reply_to,details:p.text};})};
 }

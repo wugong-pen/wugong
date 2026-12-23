@@ -1,3 +1,4 @@
+import {queueInquiry,listInquiries} from './order-notifications.js';
 import {manageLogistics,logisticsNotify} from './logistics.js';
 import {liveEnabled,liveSchema,reportBank,confirmBank} from './live-payments.js';
 import {newsletterSchema,newsletterPreferenceStatement,memberNewsletter,manageNewsletters,prepareNewsletterDeliveries,newsletterUnsubscribe} from './newsletter-store.js';
@@ -113,6 +114,7 @@ async function adminApi(request,env,url,ctx) {
     return json({success:true},200,{'Set-Cookie':adminCookie('',0)});
   }
   const m=await adminSession(request,env);
+  if(path==='/api/admin/inquiries'&&method==='GET')return json({success:true,...await listInquiries(env,Number(url.searchParams.get('page')||1))});
   if(path==='/api/admin/order-messages'){if(method!=='GET')await rate(env,'admin-message:'+m.id,60);const result=await orderConversation(request,env,url,m,true,body);if(result.queued){const task=drainNotifications(env).catch(()=>console.error('Conversation email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;}return json(result);}
   if(path==='/api/admin/logistics'){if(method!=='GET')await rate(env,`admin-logistics:${m.id}`,40);return json({success:true,...await manageLogistics(request,env,url,m,body)});}
   if(path==='/api/admin/newsletters'){if(method!=='GET')await rate(env,`admin-newsletter:${m.id}`,30);const result=await manageNewsletters(request,env,url,m,body);if(result.queued){const delivery=prepareNewsletterDeliveries(env).then(()=>drainNotifications(env)).catch(()=>console.error('Newsletter delivery deferred'));if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;}return json({success:true,...result});}
@@ -232,6 +234,7 @@ async function api(request,env,url,ctx) {
   if(['/api/catalog','/api/categories'].includes(path)&&method==='GET')return json({success:true,...await publicCommerce(request,env,url)});
   if(path==='/api/payments/ecpay/notify')return notify(request,env);
   if(!['GET','HEAD'].includes(method)&&(request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')==='cross-site')) fail(403,'請從本站頁面操作');
+  if(path==='/api/inquiries'&&method==='POST'){await rate(env,'inquiry-ip:'+(request.headers.get('CF-Connecting-IP')||'local'),5);const result=await queueInquiry(env,await body(request));const task=drainNotifications(env).catch(()=>console.error('Inquiry email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;return json({success:true,...result});}
   if(path.startsWith('/api/admin/')||path==='/api/orders'||path==='/api/order/status')return adminApi(request,env,url,ctx);
   if(path==='/api/cvs/start'&&method==='POST'){const m=await session(request,env);await rate(env,`cvs:${m.id}`,30);return json({success:true,...await startStoreMap(env,m,await body(request),url.origin)});}
   if(path==='/api/cvs/selection'&&method==='GET'){const m=await session(request,env);return json({success:true,store:await selectedStore(env,m,url.searchParams.get('token'))});}

@@ -21,6 +21,12 @@ if(document.body.dataset.page==='shop'){
   const card=node('article');card.className='store-card';const link=node('a');link.href='/product.html?sku='+encodeURIComponent(p.sku);if(p.images[0]){const img=node('img');img.src=p.images[0];img.alt=p.name;img.loading='lazy';link.append(img);}link.append(node('h2',p.name));card.append(link,node('p',p.variant),node('p',money(p.price)),node('p',p.available>0?'可訂購':'暫時售完'));
   return card;
  }
+ function customCard(brand){
+  const isChange=brand==='change',card=node('article'),link=node('a');card.className='store-card service-card';link.href='/inquiry.html?brand='+brand;
+  const label=node('span',isChange?'CHANG’E · CORPORATE GIFTS':'WUGONG · BESPOKE');label.className='service-label';
+  const action=node('p','了解訂製與聯絡我們 →');action.className='service-action';
+  link.append(label,node('h2',isChange?'企業訂製':'客製化需求'),node('p',isChange?'禮品筆、筆記本與文具訂製':'打造專屬於你的書寫工具'),action);card.append(link);return card;
+ }
  function notebookCard(variants){
   const first=variants.find(p=>p.available>0)||variants[0];
   const title='藏娥 巴川紙筆記本';
@@ -50,7 +56,7 @@ if(document.body.dataset.page==='shop'){
     if(!shown)$('products').append(combined);
     shown=true;
    }else $('products').append(productCard(p));
-  }$('previous').disabled=page===1;$('next').disabled=!d.hasMore;$('page').textContent='第 '+page+' 頁';message(d.products.length?'':'此分類目前沒有上架商品。');}catch(e){message(e.message);}}
+  }const category=$('category').value;const services=page===1&&!$('search').value.trim()?(!category?['wugong','change']:category==='wugong'||category.startsWith('wugong-')?['wugong']:category==='change'||category.startsWith('change-')?['change']:[]):[];for(const brand of services)$('products').append(customCard(brand));$('previous').disabled=page===1;$('next').disabled=!d.hasMore;$('page').textContent='第 '+page+' 頁';message(d.products.length||services.length?'':'此分類目前沒有上架商品。');}catch(e){message(e.message);}}
  $('filters').onsubmit=e=>{e.preventDefault();page=1;load();};$('previous').onclick=()=>{page--;load();};$('next').onclick=()=>{page++;load();};await load();
 }else{
  function notebookOptions(first){
