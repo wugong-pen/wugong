@@ -17,7 +17,7 @@ import {quote,paymentForm,notify,sandbox,reconcileEcpay} from './ecpay.js';
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import { COUNTRY_CODES } from './countries.js';
 import {catalogQuote,catalogGuards,publicCommerce,manageCommerce} from './commerce.js';
-const COOKIE = '__Host-wugong_session', TTL = 604800, MEMBER_IDLE_TTL = 3600;
+const COOKIE = '__Host-wugong_session', TTL = 604800, MEMBER_IDLE_TTL = 21600;
 const ADMIN_COOKIE = '__Host-wugong_admin', ADMIN_TTL = 3600;
 const adminCookie = (token,age=ADMIN_TTL) => `${ADMIN_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
 const now = () => Math.floor(Date.now()/1000);
@@ -115,7 +115,7 @@ function idleClient() {
     overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(22,18,12,.55);display:grid;place-items:center;padding:20px;box-sizing:border-box';
     const panel=document.createElement('div');panel.style.cssText='max-width:420px;width:100%;box-sizing:border-box;background:#fffdf7;color:#30291e;border:1px solid #b79b65;border-radius:8px;padding:30px;text-align:center;box-shadow:0 12px 50px #0004;font-family:inherit';
     const title=document.createElement('h2');title.id='wugong-expiry-title';title.textContent=en?'Session expired':'登入已逾期';title.style.cssText='font-size:24px;margin:0 0 14px;color:#30291e';
-    const message=document.createElement('p');message.textContent=en?'You have been inactive for 60 minutes. You will be signed out and returned to the homepage in 5 seconds.':'您已超過 60 分鐘未操作網站，系統將於 5 秒後自動登出會員帳號，並返回首頁。';message.style.cssText='font-size:16px;line-height:1.8;margin:0;color:#30291e';
+    const message=document.createElement('p');message.textContent=en?'You have been inactive for 6 hours. You will be signed out and returned to the homepage in 5 seconds.':'您已超過 6 小時未操作網站，系統將於 5 秒後自動登出會員帳號，並返回首頁。';message.style.cssText='font-size:16px;line-height:1.8;margin:0;color:#30291e';
     panel.append(title,message);overlay.append(panel);document.body.append(overlay);warning=overlay;overlay.focus();
     setTimeout(async()=>{try{const r=await request(path,{method:'DELETE',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000)});if(r.ok){const data=await r.json();if(data.active){update(data);return;}}}catch{}location.replace('/');},5000);
   }
@@ -138,6 +138,22 @@ async function adminSession(request,env,required=true) {
   if(!m&&required)fail(403,'請使用有權限的管理員帳號登入');
   return m;
 }
+async function cancelUnpaidOrder(env,actor,number,{admin=false,bankUnpaidConfirmed=false,invoiceCancelled=false}={}){
+  await firstSchema(env);
+  await readInvoice(env,number);
+  const id=crypto.randomUUID(),owner=admin?'1=1':'EXISTS(SELECT 1 FROM member_orders mo WHERE mo.order_number=o.order_number AND mo.member_id=?)';
+  const eligible="SELECT 1 FROM orders o LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.status='pending' AND "+owner+" AND (r.state='held' OR (r.state='paying' AND o.payment='bank')"+(admin?" OR r.state='released' OR (r.state IS NULL AND o.payment IN ('bank','paypal_invoice'))":"")+") AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND (o.payment<>'paypal_invoice' OR "+(admin&&invoiceCancelled?"1=1":"NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)")+") AND ("+(admin&&bankUnpaidConfirmed?"o.payment='bank' OR ":"")+"NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL))"+(admin?" AND (r.state IS NOT NULL OR NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.provider<>'bank'))":"");
+  const owns='EXISTS(SELECT 1 FROM admin_audit WHERE id=?)';
+  const result=await env.DB.batch([
+    env.DB.prepare('INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS('+eligible+')').bind(id,actor.id,admin?'order.cancel':'member.order.cancel',number,'pending','cancelled',new Date().toISOString(),number,...(admin?[]:[actor.id])),
+    env.DB.prepare("UPDATE inventory SET available=available+COALESCE((SELECT quantity FROM checkout_lines WHERE sku=inventory.sku AND order_number=?),0) WHERE EXISTS(SELECT 1 FROM checkout_reservations WHERE order_number=? AND state IN ('held','paying')) AND "+owns).bind(number,number,id),
+    env.DB.prepare("UPDATE checkout_reservations SET state='released' WHERE order_number=? AND state IN ('held','paying') AND "+owns).bind(number,id),
+    env.DB.prepare('DELETE FROM promotion_claims WHERE order_number=? AND '+owns).bind(number,id),
+    env.DB.prepare("UPDATE orders SET status='cancelled' WHERE order_number=? AND "+owns).bind(number,id)
+  ]);
+  if(!result[0].meta.changes)fail(409,'訂單無法取消：已付款、已回報匯款、帳單已寄出、付款確認中或訂單狀態已變更。請先核對付款狀態。');
+}
+
 async function adminApi(request,env,url,ctx) {
   const path=url.pathname,method=request.method;
   if(path==='/api/admin/login'&&method==='POST') {
@@ -199,23 +215,11 @@ async function adminApi(request,env,url,ctx) {
     await rate(env,`admin-update:${m.id}`,100);
     const data=await body(request),number=text(data.orderNumber,60,'訂單編號');
     // Payment/stock transitions belong exclusively to verified payment workflows.
-    if(!Object.keys(data).every(k=>['orderNumber','status','expectedStatus','invoiceCancelled','factoryDate'].includes(k)))fail(400,'不支援的訂單欄位');
+    if(!Object.keys(data).every(k=>['orderNumber','status','expectedStatus','invoiceCancelled','bankUnpaidConfirmed','factoryDate'].includes(k)))fail(400,'不支援的訂單欄位');
     const transitions={paid:'shipped',shipped:'completed',...(env.APP_ENV==='staging'&&!liveEnabled(env)?{test_paid:'shipped'}:{})};
     await firstSchema(env);
     if(data.expectedStatus==='pending'&&data.status==='cancelled'){
-      const cancelling=await env.DB.prepare('SELECT payment FROM orders WHERE order_number=?').bind(number).first();
-      if(cancelling?.payment==='paypal_invoice'&&data.invoiceCancelled!==true)fail(400,'請先確認 PayPal 未收款，且已取消所有可付款帳單');
-      // Only unpaid, unreported reservations are cancellable here. Uncertain online payments retain stock.
-      const id=crypto.randomUUID(),eligible="SELECT 1 FROM orders o JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.status='pending' AND (r.state='held' OR (r.state='paying' AND o.payment='bank')) AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL)";
-      const owns='EXISTS(SELECT 1 FROM admin_audit WHERE id=?)';
-      const result=await env.DB.batch([
-        env.DB.prepare('INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS('+eligible+')').bind(id,m.id,'order.cancel',number,'pending','cancelled',new Date().toISOString(),number),
-        env.DB.prepare('UPDATE inventory SET available=available+COALESCE((SELECT quantity FROM checkout_lines WHERE sku=inventory.sku AND order_number=?),0) WHERE '+owns).bind(number,id),
-        env.DB.prepare("UPDATE checkout_reservations SET state='released' WHERE order_number=? AND "+owns).bind(number,id),
-        env.DB.prepare('DELETE FROM promotion_claims WHERE order_number=? AND '+owns).bind(number,id),
-        env.DB.prepare("UPDATE orders SET status='cancelled' WHERE order_number=? AND "+owns).bind(number,id)
-      ]);
-      if(!result[0].meta.changes)fail(409,'訂單已變更、已回報匯款或付款確認中，請先核對付款狀態');
+      await cancelUnpaidOrder(env,m,number,{admin:true,bankUnpaidConfirmed:data.bankUnpaidConfirmed===true,invoiceCancelled:data.invoiceCancelled===true});
       return json({success:true});
     }
     if(!Object.hasOwn(transitions,data.expectedStatus)||transitions[data.expectedStatus]!==data.status)fail(409,'只能將已付款訂單標記出貨，或將已出貨訂單標記完成');
@@ -348,9 +352,10 @@ async function api(request,env,url,ctx) {
     await env.DB.batch([env.DB.prepare('UPDATE members SET password_hash=?,updated_at=? WHERE id=?').bind(await hashPassword(secret),new Date().toISOString(),m.id),env.DB.prepare('DELETE FROM member_sessions WHERE member_id=?').bind(m.id),env.DB.prepare('DELETE FROM member_email_tokens WHERE member_id=?').bind(m.id)]);
     return json({success:true},200,{'Set-Cookie':cookie('',0)});
   }
+  if(path==='/api/member/orders/cancel'&&method==='POST'){const m=await session(request,env);await rate(env,'member-cancel:'+m.id,30);const d=await body(request);await cancelUnpaidOrder(env,m,text(d.orderNumber,60,'訂單編號'));return json({success:true});}
   if((path==='/api/member/orders'||path.startsWith('/api/member/orders/'))&&method==='GET') {
     const m=await session(request,env);await expireReservations(env);
-    const base='SELECT o.order_number,o.customer_name,o.phone,o.email,o.address,o.shipping,o.payment,o.note,o.items,o.total,o.status,o.created_at,mo.shipping_country,(SELECT state FROM checkout_reservations WHERE order_number=o.order_number) AS reservation_state,(SELECT expires_at FROM checkout_reservations WHERE order_number=o.order_number) AS reserved_until FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE mo.member_id=?';
+    const base='SELECT o.order_number,o.customer_name,o.phone,o.email,o.address,o.shipping,o.payment,o.note,o.items,o.total,o.status,o.created_at,mo.shipping_country,EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL) AS payment_reported,EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AS payment_received,(SELECT state FROM checkout_reservations WHERE order_number=o.order_number) AS reservation_state,(SELECT expires_at FROM checkout_reservations WHERE order_number=o.order_number) AS reserved_until FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE mo.member_id=?';
     if(path!=='/api/member/orders') {
       const order=await env.DB.prepare(base+' AND o.order_number=?').bind(m.id,decodeURIComponent(path.slice('/api/member/orders/'.length))).first();
       if(!order)fail(404,'找不到此訂單');return json({success:true,order:{...order,live_mode:liveEnabled(env),factory_date:await factoryDateForOrder(env,order.order_number),invoice:order.payment==='paypal_invoice'?await readInvoice(env,order.order_number):null}});
