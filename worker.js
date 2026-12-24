@@ -138,14 +138,16 @@ async function adminSession(request,env,required=true) {
   if(!m&&required)fail(403,'請使用有權限的管理員帳號登入');
   return m;
 }
-async function cancelUnpaidOrder(env,actor,number,{admin=false,bankUnpaidConfirmed=false,invoiceCancelled=false}={}){
+async function cancelUnpaidOrder(env,actor,number,{admin=false,bankUnpaidConfirmed=false,invoiceCancelled=false,ecpayUnpaidConfirmed=false}={}){
   await firstSchema(env);
   await readInvoice(env,number);
+  let creditVerified=false;
+  if(admin&&ecpayUnpaidConfirmed){const o=await env.DB.prepare("SELECT o.*,r.expires_at,r.state AS reservation_state FROM orders o JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.payment='ecpay' AND o.status='pending'").bind(number).first();if(o?.reservation_state==='paying'&&Date.parse(o.expires_at)<Date.now()-40*60000)creditVerified=true;}
   const id=crypto.randomUUID(),owner=admin?'1=1':'EXISTS(SELECT 1 FROM member_orders mo WHERE mo.order_number=o.order_number AND mo.member_id=?)';
-  const eligible="SELECT 1 FROM orders o LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.status='pending' AND "+owner+" AND (r.state='held' OR (r.state='paying' AND o.payment='bank')"+(admin?" OR r.state='released' OR (r.state IS NULL AND o.payment IN ('bank','paypal_invoice'))":"")+") AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND (o.payment<>'paypal_invoice' OR "+(admin&&invoiceCancelled?"1=1":"NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)")+") AND ("+(admin&&bankUnpaidConfirmed?"o.payment='bank' OR ":"")+"NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL))"+(admin?" AND (r.state IS NOT NULL OR NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.provider<>'bank'))":"");
+  const eligible="SELECT 1 FROM orders o LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.status='pending' AND "+owner+" AND (r.state='held' OR (r.state='paying' AND o.payment='bank')"+(creditVerified?" OR (r.state='paying' AND o.payment='ecpay' AND julianday(r.expires_at)<=julianday('now','-40 minutes'))":"")+(admin?" OR r.state='released' OR (r.state IS NULL AND o.payment IN ('bank','paypal_invoice'))":"")+") AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND (o.payment<>'paypal_invoice' OR "+(admin&&invoiceCancelled?"1=1":"NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)")+") AND ("+(admin&&bankUnpaidConfirmed?"o.payment='bank' OR ":"")+"NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL))"+(admin?" AND (r.state IS NOT NULL OR NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.provider<>'bank'))":"");
   const owns='EXISTS(SELECT 1 FROM admin_audit WHERE id=?)';
   const result=await env.DB.batch([
-    env.DB.prepare('INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS('+eligible+')').bind(id,actor.id,admin?'order.cancel':'member.order.cancel',number,'pending','cancelled',new Date().toISOString(),number,...(admin?[]:[actor.id])),
+    env.DB.prepare('INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS('+eligible+')').bind(id,actor.id,creditVerified?'order.cancel.ecpay_verified':admin?'order.cancel':'member.order.cancel',number,'pending','cancelled',new Date().toISOString(),number,...(admin?[]:[actor.id])),
     env.DB.prepare("UPDATE inventory SET available=available+COALESCE((SELECT quantity FROM checkout_lines WHERE sku=inventory.sku AND order_number=?),0) WHERE EXISTS(SELECT 1 FROM checkout_reservations WHERE order_number=? AND state IN ('held','paying')) AND "+owns).bind(number,number,id),
     env.DB.prepare("UPDATE checkout_reservations SET state='released' WHERE order_number=? AND state IN ('held','paying') AND "+owns).bind(number,id),
     env.DB.prepare('DELETE FROM promotion_claims WHERE order_number=? AND '+owns).bind(number,id),
@@ -215,11 +217,11 @@ async function adminApi(request,env,url,ctx) {
     await rate(env,`admin-update:${m.id}`,100);
     const data=await body(request),number=text(data.orderNumber,60,'訂單編號');
     // Payment/stock transitions belong exclusively to verified payment workflows.
-    if(!Object.keys(data).every(k=>['orderNumber','status','expectedStatus','invoiceCancelled','bankUnpaidConfirmed','factoryDate'].includes(k)))fail(400,'不支援的訂單欄位');
+    if(!Object.keys(data).every(k=>['orderNumber','status','expectedStatus','invoiceCancelled','bankUnpaidConfirmed','ecpayUnpaidConfirmed','factoryDate'].includes(k)))fail(400,'不支援的訂單欄位');
     const transitions={paid:'shipped',shipped:'completed',...(env.APP_ENV==='staging'&&!liveEnabled(env)?{test_paid:'shipped'}:{})};
     await firstSchema(env);
     if(data.expectedStatus==='pending'&&data.status==='cancelled'){
-      await cancelUnpaidOrder(env,m,number,{admin:true,bankUnpaidConfirmed:data.bankUnpaidConfirmed===true,invoiceCancelled:data.invoiceCancelled===true});
+      await cancelUnpaidOrder(env,m,number,{admin:true,bankUnpaidConfirmed:data.bankUnpaidConfirmed===true,invoiceCancelled:data.invoiceCancelled===true,ecpayUnpaidConfirmed:data.ecpayUnpaidConfirmed===true});
       return json({success:true});
     }
     if(!Object.hasOwn(transitions,data.expectedStatus)||transitions[data.expectedStatus]!==data.status)fail(409,'只能將已付款訂單標記出貨，或將已出貨訂單標記完成');
