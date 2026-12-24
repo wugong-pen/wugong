@@ -2,21 +2,26 @@ import {conversationPanel} from './order-conversation.js';
 import {loadItemTranslations} from './i18n.js';
 import {countryOptions} from './countries.js';
 const $=id=>document.getElementById(id);
-const next=new URLSearchParams(location.search).get('next')==='checkout';
-let page=1,member=null,emailAvailable=false;
+const params=new URLSearchParams(location.search);
+const next=params.get('next')==='checkout';
+const loginResult=params.get('login');
+if(loginResult){params.delete('login');history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash);}
+$('loginNext').value=next?'checkout':'';
+let page=1,member=null,emailAvailable=false,authGeneration=0;
 const emailLink=new URLSearchParams(location.hash.slice(1));
 let emailAction=['verify','reset'].includes(emailLink.get('action'))?emailLink.get('action'):null;
 const emailToken=emailLink.get('token');
 if(emailAction)history.replaceState(null,'',location.pathname+location.search);
 function message(value,error=false){$('message').textContent=value;$('message').classList.toggle('error',error);}
 async function api(path,method='GET',data){
-  const response=await fetch(path,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
+  const generation=authGeneration;
+  const response=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
   const result=await response.json();
-  if(!response.ok){if(response.status===401&&member){member=null;showAuth();}throw new Error(result.error||'暫時無法完成，請稍後再試');}return result;
+  if(!response.ok){if(response.status===401&&member&&generation===authGeneration){member=null;showAuth();}throw new Error(result.error||'暫時無法完成，請稍後再試');}return result;
 }
 function tab(register){$('forgotPasswordForm').hidden=true;$('loginForm').hidden=register;$('registerForm').hidden=!register;$('loginTab').setAttribute('aria-pressed',String(!register));$('registerTab').setAttribute('aria-pressed',String(register));message('');}
-function showAuth(){member=null;$('auth').hidden=false;$('account').hidden=true;$('checkoutNotice').hidden=!next;$('orders').replaceChildren();$('memberCouponList').replaceChildren();$('memberCouponStatus').textContent='';$('profileForm').reset();$('passwordForm').reset();}
-async function showAccount(m){member=m;$('auth').hidden=true;$('account').hidden=false;$('welcome').textContent=`${m.name}，您好`;$('accountEmail').textContent=m.email;$('profileEmail').value=m.email;void loadNewsletter();void loadCoupons();void loadPhysicalCard(m.id);if(location.hash==='#memberCoupons')$('memberCoupons').scrollIntoView();$('emailStatus').textContent=m.emailVerified?'電子郵件已驗證':emailAvailable?'電子郵件尚未驗證，請查看信箱中的驗證信。':'電子郵件尚未驗證；寄信服務準備中。';$('resendVerification').hidden=m.emailVerified||!emailAvailable;$('continueCheckout').hidden=!next;for(const key of ['name','birthday','country','phone','address'])$('profileForm').elements[key].value=m[key]||'';await loadOrders(true);}
+function showAuth(){authGeneration++;member=null;$('auth').hidden=false;$('account').hidden=true;$('checkoutNotice').hidden=!next;$('orders').replaceChildren();$('memberCouponList').replaceChildren();$('memberCouponStatus').textContent='';$('profileForm').reset();$('passwordForm').reset();}
+async function showAccount(m){authGeneration++;member=m;$('auth').hidden=true;$('account').hidden=false;$('welcome').textContent=`${m.name}，您好`;$('accountEmail').textContent=m.email;$('profileEmail').value=m.email;void loadNewsletter();void loadCoupons();void loadPhysicalCard(m.id);if(location.hash==='#memberCoupons')$('memberCoupons').scrollIntoView();$('emailStatus').textContent=m.emailVerified?'電子郵件已驗證':emailAvailable?'電子郵件尚未驗證，請查看信箱中的驗證信。':'電子郵件尚未驗證；寄信服務準備中。';$('resendVerification').hidden=m.emailVerified||!emailAvailable;$('continueCheckout').hidden=!next;for(const key of ['name','birthday','country','phone','address'])$('profileForm').elements[key].value=m[key]||'';await loadOrders(true);}
 async function loadPhysicalCard(id){const status=$('physical-card-status');status.textContent='正在查詢會員卡…';try{const {card}=await api('/api/member/physical-card');if(member?.id!==id)return;$('physical-card-claim').hidden=!!card;status.textContent=card?card.card_number+'｜'+({pending:'待管理員核對',prepared:'已登錄，待隨貨寄出',active:'會員卡已啟用'})[card.state]:'目前尚未持有吾鋼會員卡';}catch(e){if(member?.id===id)status.textContent=e.message;}}
 submit($('physical-card-claim'),async d=>{await api('/api/member/physical-card','POST',d);await loadPhysicalCard(member.id);message('會員卡編號已送出，待管理員核對。');});
 function data(form){return Object.fromEntries(new FormData(form));}
@@ -25,7 +30,7 @@ function confirmPassword(d){if(d.password!==d.confirmPassword)throw new Error('�
 for(const select of document.querySelectorAll('select[name=country]'))countryOptions(select);
 for(const input of document.querySelectorAll('input[type=date]'))input.max=new Date().toISOString().slice(0,10);
 $('loginTab').addEventListener('click',()=>tab(false));$('registerTab').addEventListener('click',()=>tab(true));
-for(const [id,path]of [['loginForm','login'],['registerForm','register']])submit($(id),async d=>{if(path==='register'){confirmPassword(d);d.newsletterConsent=d.newsletterConsent==='on';}const result=await api(`/api/member/${path}`,'POST',d);emailAvailable=result.emailAvailable;$(id).reset();if(next){location.assign('/checkout.html');return;}message(path==='register'?(result.verificationSent?'帳號已建立，驗證信已寄出。請查看收件匣與垃圾郵件。':'帳號已建立，歡迎加入 WUGONG。'):'登入成功');await showAccount(result.member);});
+for(const [id,path]of [['registerForm','register']])submit($(id),async d=>{if(path==='register'){confirmPassword(d);d.newsletterConsent=d.newsletterConsent==='on';}const result=await api(`/api/member/${path}`,'POST',d);emailAvailable=result.emailAvailable;$(id).reset();if(next){location.assign('/checkout.html');return;}message(path==='register'?(result.verificationSent?'帳號已建立，驗證信已寄出。請查看收件匣與垃圾郵件。':'帳號已建立，歡迎加入 WUGONG。'):'登入成功');await showAccount(result.member);});
 $('forgotPassword').addEventListener('click',()=>{tab(false);$('loginForm').hidden=true;$('forgotPasswordForm').hidden=false;$('sendReset').disabled=!emailAvailable;$('mailSetupNotice').hidden=emailAvailable;});
 $('backToLogin').addEventListener('click',()=>tab(false));
 submit($('forgotPasswordForm'),async d=>{const result=await api('/api/member/forgot-password','POST',d);message(result.message);});
@@ -97,7 +102,7 @@ async function loadOrders(reset=false){
   catch(e){message(e.message,true);}finally{button.disabled=false;$('refreshOrders').disabled=false;}
 }
 $('moreOrders').addEventListener('click',()=>loadOrders());$('refreshOrders').addEventListener('click',()=>loadOrders(true));
-async function initialize(){try{const result=await api('/api/member');emailAvailable=result.emailAvailable;message('');if(emailAction){$('auth').hidden=true;$('account').hidden=true;$('emailAction').hidden=false;$('verifyEmailForm').hidden=emailAction!=='verify';$('resetPasswordForm').hidden=emailAction!=='reset';return;}if(result.member)await showAccount(result.member);else showAuth();}catch(e){message('無法載入會員資料，請重新整理後再試。',true);}}
+async function initialize(){try{const result=await api('/api/member');emailAvailable=result.emailAvailable;message('');if(emailAction){$('auth').hidden=true;$('account').hidden=true;$('emailAction').hidden=false;$('verifyEmailForm').hidden=emailAction!=='verify';$('resetPasswordForm').hidden=emailAction!=='reset';return;}if(result.member){if(loginResult==='ok'&&next){location.replace('/checkout.html');return;}await showAccount(result.member);if(loginResult==='ok'&&member)message('登入成功');}else{showAuth();if(loginResult==='ok'){message('帳號密碼驗證成功，但瀏覽器未保留登入狀態。若使用 Facebook 或 LINE 內建瀏覽器，請點右上角選單，選擇以 Chrome 或 Safari 開啟後重新登入。',true);}else if(loginResult==='invalid')message('電子郵件或密碼不正確',true);else if(loginResult==='limited')message('登入嘗試過多，請稍候 15 分鐘再試',true);else if(loginResult==='error')message('目前無法登入，請稍後再試',true);}}catch(e){message('無法載入會員資料，請重新整理後再試。',true);}}
 window.addEventListener('pageshow',e=>{if(e.persisted)initialize();});
 initialize();
 

@@ -104,3 +104,27 @@ test('mail failures preserve registered account and never mark unsent mail as se
  const r=await worker.fetch(new Request('https://shop.test/api/member/register',{method:'POST',headers:{Origin:'https://shop.test','Content-Type':'application/json'},body:JSON.stringify({email:'failure@example.test',password:'long test password for failure9',name:'測試',birthday:'1990-01-01',country:'TW'})}),env);
  assert.equal(r.status,200);assert.equal((await r.json()).verificationSent,false);assert.equal(DB.sql.prepare('SELECT count(*) n FROM member_email_tokens').get().n,0);assert.equal(DB.sql.prepare('SELECT count(*) n FROM members').get().n,1);DB.sql.close();
 });
+
+test('first-party member form login uses document redirect, secure cookie, validation and CSRF protection',async()=>{
+ const DB=database(),env={DB,APP_ENV:'staging',ASSETS:{fetch:async()=>new Response('asset')}};
+ const origin='https://shop.test';
+ const register=await worker.fetch(new Request(origin+'/api/member/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email:'navigation@example.test',password:'Testpass1234',name:'Navigation',birthday:'1990-01-01',country:'TW'})}),env);
+ assert.equal(register.status,200);
+ const previous=register.headers.get('Set-Cookie').split(';')[0];
+ const submit=async(data,headers={})=>worker.fetch(new Request(origin+'/api/member/login-page',{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/x-www-form-urlencoded',Cookie:previous,...headers},body:new URLSearchParams(data)}),env);
+ const login=await submit({email:'navigation@example.test',password:'Testpass1234',next:'checkout'});
+ assert.equal(login.status,303);
+ assert.equal(login.headers.get('Location'),'/member?next=checkout&login=ok');
+ assert.equal(login.headers.get('Cache-Control'),'no-store');
+ const set=login.headers.get('Set-Cookie');assert.match(set,/^__Host-wugong_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax;/);
+ assert.equal(await login.text(),'');
+ const get=async(cookie='')=>worker.fetch(new Request(origin+'/api/member',{headers:{Cookie:cookie}}),env);
+ assert.equal((await (await get(set.split(';')[0])).json()).member.email,'navigation@example.test');
+ assert.equal((await (await get(previous)).json()).member,null);
+ assert.equal((await (await get()).json()).member,null);
+ const bad=await submit({email:'navigation@example.test',password:'incorrect',next:'https://evil.test'});
+ assert.equal(bad.status,303);assert.equal(bad.headers.get('Location'),'/member?login=invalid');assert.equal(bad.headers.get('Set-Cookie'),null);
+ const cross=await submit({email:'navigation@example.test',password:'Testpass1234'},{Origin:'https://evil.test','Sec-Fetch-Site':'cross-site'});
+ assert.equal(cross.status,403);assert.equal(cross.headers.get('Set-Cookie'),null);
+ DB.sql.close();
+});

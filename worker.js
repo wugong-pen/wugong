@@ -165,6 +165,39 @@ async function issueSession(env,member,request,extra={}) {
   await env.DB.batch(statements);
   return json({success:true,member:publicMember(member),emailAvailable:mailAvailable(env,new URL(request.url)),...extra},200,{'Set-Cookie':cookie(token)});
 }
+async function authenticateMember(request,env,data) {
+    await rate(env,`login-ip:${request.headers.get('CF-Connecting-IP')||'local'}`,30);
+    const address=email(data.email);
+    if(typeof data.password!=='string'||data.password.length>128) fail(400,'請確認密碼');
+    await rate(env,`login-email:${address}`,10);
+    const m=await env.DB.prepare('SELECT m.*,EXISTS(SELECT 1 FROM member_email_verified v WHERE v.member_id=m.id) AS email_verified FROM members m WHERE email=?').bind(address).first();
+    const valid=await verifyPassword(data.password,m?.password_hash);
+    if(!valid||!m?.active) fail(401,'電子郵件或密碼不正確');return issueSession(env,m,request);
+
+}
+async function loginPage(request,env) {
+  // Use a first-party document navigation for mobile embedded browsers.
+  // The same password check, rate limits and HttpOnly cookie are used as for API login.
+  let next=false;
+  const redirect=(state,sessionCookie)=>new Response(null,{status:303,headers:{
+    Location:'/member?'+new URLSearchParams({... (next?{next:'checkout'}:{}),login:state}),
+    'Cache-Control':'no-store',...(sessionCookie?{'Set-Cookie':sessionCookie}:{})
+  }});
+  try{
+    if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/x-www-form-urlencoded'))fail(415,'Invalid form');
+    const reader=request.body?.getReader();if(!reader)fail(400,'Invalid form');
+    let size=0;const chunks=[];
+    for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768){await reader.cancel();fail(413,'Invalid form');}chunks.push(value);}
+    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    const d=new URLSearchParams(new TextDecoder().decode(bytes));next=d.get('next')==='checkout';
+    const result=await authenticateMember(request,env,{email:d.get('email'),password:d.get('password')});
+    const sessionCookie=result.headers.get('Set-Cookie');if(!sessionCookie)throw Error('Member cookie missing');
+    return redirect('ok',sessionCookie);
+  }catch(e){
+    if(!(e instanceof HttpError))console.error('Member navigation login failed',e.name);
+    return redirect(e.status===429?'limited':e.status===401||e.status===400?'invalid':'error');
+  }
+}
 async function adminSession(request,env,required=true) {
   const token=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(`${ADMIN_COOKIE}=`))?.slice(ADMIN_COOKIE.length+1);
   const m=token&&/^[a-f0-9]{64}$/.test(token)?await env.DB.prepare('SELECT m.id,m.email,m.name,s.token_hash FROM admin_sessions s JOIN members m ON m.id=s.member_id JOIN admin_members a ON a.member_id=m.id WHERE s.token_hash=? AND s.expires_at>? AND m.active=1 AND a.active=1 AND s.password_snapshot=m.password_hash').bind(await digest(token),now()).first():null;
@@ -362,15 +395,8 @@ async function api(request,env,url,ctx) {
     if(mailAvailable(env,url)){try{await sendMemberEmail(env,m,'verify',url);verificationSent=true;}catch{console.error('Registration verification email delivery failed');}}
     return issueSession(env,m,request,{verificationSent});
   }
-  if(path==='/api/member/login'&&method==='POST') {
-    await rate(env,`login-ip:${request.headers.get('CF-Connecting-IP')||'local'}`,30);
-    const data=await body(request),address=email(data.email);
-    if(typeof data.password!=='string'||data.password.length>128) fail(400,'請確認密碼');
-    await rate(env,`login-email:${address}`,10);
-    const m=await env.DB.prepare('SELECT m.*,EXISTS(SELECT 1 FROM member_email_verified v WHERE v.member_id=m.id) AS email_verified FROM members m WHERE email=?').bind(address).first();
-    const valid=await verifyPassword(data.password,m?.password_hash);
-    if(!valid||!m?.active) fail(401,'電子郵件或密碼不正確');return issueSession(env,m,request);
-  }
+  if(path==='/api/member/login-page'&&method==='POST')return loginPage(request,env);
+  if(path==='/api/member/login'&&method==='POST')return authenticateMember(request,env,await body(request));
   if(path==='/api/member/logout'&&method==='POST') {
     const m=await session(request,env,false);if(m)await env.DB.prepare('DELETE FROM member_sessions WHERE token_hash=?').bind(m.token_hash).run();
     return json({success:true},200,{'Set-Cookie':cookie('',0)});

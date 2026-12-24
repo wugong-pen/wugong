@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>會員中心｜WUGONG 吾鋼</title><link rel="stylesheet" href="member.css"><script type="module" src="member.js"></script><link rel="stylesheet" href="/responsive.css">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>會員中心｜WUGONG 吾鋼</title><link rel="stylesheet" href="member.css"><script type="module" src="member.js?v=20261224-login"></script><link rel="stylesheet" href="/responsive.css">
 <link rel="stylesheet" href="/i18n.css"><script type="module" src="/i18n.js"></script></head>
 <body>
 <header><a class="brand" href="/">WUGONG <span>吾鋼</span></a><nav aria-label="主要導覽"><a href="/#shop">繼續選購</a><a href="/cart.html">購物車</a></nav></header>
@@ -17,7 +17,7 @@
   <div class="tabs" aria-label="會員登入與註冊"><button id="loginTab" type="button" aria-pressed="true">會員登入</button><button id="registerTab" type="button" aria-pressed="false">建立帳號</button></div>
   <div class="auth-layout">
     <div class="panel">
-      <form id="loginForm">
+      <form id="loginForm" method="post" action="/api/member/login-page"><input type="hidden" name="next" id="loginNext" value="">
         <h2>歡迎回來</h2>
         <label>電子郵件<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
         <label>密碼<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
