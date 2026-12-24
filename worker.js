@@ -83,47 +83,80 @@ async function session(request,env,required=true) {
 }
 async function memberActivity(request,env){
   const token=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
+  const key=token&&/^[a-f0-9]{64}$/.test(token)?await digest('member-idle:'+token):null;
   let m=await session(request,env,false);
   if(m&&request.method==='POST'){
     const time=now();
     const changed=await env.DB.prepare('UPDATE member_sessions SET expires_at=? WHERE token_hash=? AND expires_at>?').bind(time+MEMBER_IDLE_TTL,m.token_hash,time).run();
     m=changed.meta.changes?await session(request,env,false):null;
   }
-  if(m)return json({active:true,remaining:Math.max(0,m.session_expires_at-now())},200,request.method==='POST'?{'Set-Cookie':cookie(token)}:{});
-  if(request.method==='DELETE')return json({active:false,expired:false},200,{'Set-Cookie':cookie('',0)});
-  return json({active:false,expired:!!token});
+  // A heartbeat or legacy expiry request must never replace or clear a newer login cookie.
+  if(m)return json({active:true,remaining:Math.max(0,m.session_expires_at-now()),key});
+  return json({active:false,expired:!!key,key});
 }
+
 function idleClient() {
-  const request=window.fetch.bind(window), path='/api/member/activity';
-  let expires=0, known=false, busy=false, pending=false, alarm=0, trail=0, lastPing=0, warning=null;
-  function schedule(){clearTimeout(alarm);if(known&&!warning)alarm=setTimeout(()=>sync(false),Math.max(100,expires-Date.now()+100));}
-  function dismiss(){if(warning){warning.remove();warning=null;}}
-  function update(data){if(data.active){dismiss();known=true;expires=Date.now()+Math.max(0,data.remaining)*1000;schedule();}else{known=false;clearTimeout(alarm);clearTimeout(trail);if(data.expired)expire();else dismiss();}}
-  async function sync(extend){
-    if(warning)return;
-    if(busy){if(extend)pending=true;return;}
-    busy=true;if(extend)lastPing=Date.now();
-    try{const r=await request(path,{method:extend?'POST':'GET',credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('session status');update(await r.json());}
-    catch{clearTimeout(alarm);if(known)alarm=setTimeout(()=>sync(false),10000);}
-    finally{busy=false;if(pending){pending=false;if(known)activity();}}
+  const request=window.fetch.bind(window), path='/api/member/activity',ackKey='wugong-idle-ack',authKey='wugong-auth-change';
+  let expires=0,known=false,busy=false,pending=null,alarm=0,trail=0,grace=0,lastPing=0,warning=null,generation=0,authPending=0,expiredKey=null,ackMemory=null;
+  const visible=()=>document.visibilityState==='visible';
+  function stored(k){try{return localStorage.getItem(k);}catch{try{return sessionStorage.getItem(k);}catch{return null;}}}
+  function save(k,v){try{localStorage.setItem(k,v);}catch{try{sessionStorage.setItem(k,v);}catch{}}}
+  function dismiss(){clearTimeout(grace);grace=0;expiredKey=null;if(warning){warning.remove();warning=null;}}
+  function invalidate(){generation++;busy=false;pending=null;known=false;clearTimeout(alarm);clearTimeout(trail);dismiss();lastPing=0;}
+  function schedule(){clearTimeout(alarm);if(known&&visible()&&!warning)alarm=setTimeout(()=>sync(false),Math.max(100,expires-Date.now()+100));}
+  function update(data){
+    if(data.active){dismiss();known=true;expires=Date.now()+Math.max(0,data.remaining)*1000;schedule();}
+    else{known=false;clearTimeout(alarm);clearTimeout(trail);if(data.expired&&data.key&&data.key!==ackMemory&&data.key!==stored(ackKey)&&visible())expire(data.key);else dismiss();}
   }
-  function activity(){if(!known||warning||document.visibilityState!=='visible')return;const wait=Math.max(0,10000-(Date.now()-lastPing));clearTimeout(trail);if(!wait)sync(true);else trail=setTimeout(()=>sync(true),wait);}
-  function expire(){
-    if(warning)return;
-    const en=document.documentElement.lang.toLowerCase().startsWith('en');
+  async function sync(extend){
+    if(!visible()||authPending||warning)return;
+    if(busy){pending=!!(pending||extend);return;}
+    const epoch=generation;busy=true;if(extend)lastPing=Date.now();
+    try{const r=await request(path,{method:extend?'POST':'GET',credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('session status');const data=await r.json();if(epoch===generation&&visible()&&!authPending)update(data);}
+    catch{if(epoch===generation&&visible()&&!authPending){clearTimeout(alarm);alarm=setTimeout(()=>sync(false),10000);}}
+    finally{if(epoch===generation){busy=false;if(pending!==null){const next=pending;pending=null;if(!warning)sync(next);}}}
+  }
+  function activity(){
+    if(!known||warning||authPending||!visible())return;
+    const wait=Math.max(0,10000-(Date.now()-lastPing));clearTimeout(trail);
+    if(!wait)sync(true);else trail=setTimeout(()=>{if(visible()&&known&&!warning)sync(true);},wait);
+  }
+  function expire(key){
+    if(warning||!visible()||authPending)return;
+    expiredKey=key;const epoch=generation;
+    const en=document.documentElement.lang.toLowerCase().startsWith('en')||stored('wugong-language')==='en';
     const overlay=document.createElement('div');overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','wugong-expiry-title');overlay.tabIndex=-1;
     overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(22,18,12,.55);display:grid;place-items:center;padding:20px;box-sizing:border-box';
     const panel=document.createElement('div');panel.style.cssText='max-width:420px;width:100%;box-sizing:border-box;background:#fffdf7;color:#30291e;border:1px solid #b79b65;border-radius:8px;padding:30px;text-align:center;box-shadow:0 12px 50px #0004;font-family:inherit';
     const title=document.createElement('h2');title.id='wugong-expiry-title';title.textContent=en?'Session expired':'登入已逾期';title.style.cssText='font-size:24px;margin:0 0 14px;color:#30291e';
     const message=document.createElement('p');message.textContent=en?'You have been inactive for 6 hours. You will be signed out and returned to the homepage in 5 seconds.':'您已超過 6 小時未操作網站，系統將於 5 秒後自動登出會員帳號，並返回首頁。';message.style.cssText='font-size:16px;line-height:1.8;margin:0;color:#30291e';
     panel.append(title,message);overlay.append(panel);document.body.append(overlay);warning=overlay;overlay.focus();
-    setTimeout(async()=>{try{const r=await request(path,{method:'DELETE',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000)});if(r.ok){const data=await r.json();if(data.active){update(data);return;}}}catch{}location.replace('/');},5000);
+    grace=setTimeout(async()=>{
+      if(epoch!==generation||expiredKey!==key||!visible()||authPending)return;
+      try{
+        const r=await request(path,{method:'GET',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000)});
+        if(!r.ok)throw Error('session status');const data=await r.json();
+        if(epoch!==generation||expiredKey!==key||!visible()||authPending)return;
+        if(data.active||!data.expired||data.key!==key){dismiss();update(data);return;}
+        ackMemory=key;save(ackKey,key);dismiss();location.replace('/');
+      }catch{if(epoch===generation&&expiredKey===key){dismiss();sync(false);}}
+    },5000);
   }
+  function resume(){invalidate();if(visible()&&!authPending)sync(true);}
   for(const event of ['pointerdown','pointermove','keydown','input','scroll','touchstart'])window.addEventListener(event,e=>{if(e.isTrusted)activity();},{passive:true,capture:true});
-  window.addEventListener('pageshow',()=>sync(document.visibilityState==='visible'));
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync(false);});
-  window.fetch=function(input,options){const result=request(input,options);try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);if(url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)){result.then(r=>{if(r.ok){dismiss();known=false;clearTimeout(alarm);clearTimeout(trail);setTimeout(()=>sync(false),0);}}).catch(()=>{});}}catch{}return result;};
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>sync(document.visibilityState==='visible'),{once:true});else sync(document.visibilityState==='visible');
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('pagehide',invalidate);
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('storage',e=>{if(e.key===authKey||e.key===ackKey)resume();});
+  window.fetch=function(input,options){
+    let auth=false;
+    try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);auth=url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)&&(options?.method||input?.method||'GET').toUpperCase()==='POST';}catch{}
+    if(auth){authPending++;invalidate();}
+    const result=request(input,options);
+    if(auth){result.then(r=>{if(r.ok)save(authKey,String(Date.now())+'-'+Math.random());},()=>{}).finally(()=>{authPending--;invalidate();if(visible()&&!authPending)sync(false);});}
+    return result;
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>sync(visible()),{once:true});else sync(visible());
 }
 async function issueSession(env,member,request,extra={}) {
   const token=random(),previous=await session(request,env,false);
