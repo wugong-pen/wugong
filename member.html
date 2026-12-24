@@ -9,7 +9,7 @@
 <p id="message" role="status" aria-live="polite">正在確認登入狀態…</p>
 <section id="emailAction" class="panel" hidden>
   <form id="verifyEmailForm" hidden><h2>驗證電子郵件</h2><p>按下確認，即可驗證這個會員帳號的電子郵件。</p><button class="primary" type="submit">確認驗證</button></form>
-  <form id="resetPasswordForm" hidden><h2>設定新密碼</h2><label>新密碼<input name="password" type="password" autocomplete="new-password" minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128" required></label><label>再次輸入新密碼<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128" required></label><p class="hint">8 至 128 個字元，至少包含一個英文字母與數字。重設後所有裝置會登出，請使用新密碼重新登入。</p><button class="primary" type="submit">重設密碼</button></form>
+  <form id="resetPasswordForm" hidden><h2>設定新密碼</h2><label>新密碼<input name="password" type="password" autocomplete="new-password" minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128" required></label><label>再次輸入新密碼<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128" required></label><p class="hint">8 個字元以上，至少包含一個英文字母與數字。重設後所有裝置會登出，請使用新密碼重新登入。</p><button class="primary" type="submit">重設密碼</button></form>
   <p><a href="/member">返回會員登入</a></p>
 </section>
 <section id="auth" hidden>
@@ -71,7 +71,7 @@
         <p class="hint">選填，可隨時取消。不影響訂單、出貨及必要售後通知。訂閱後，信箱驗證完成且有出貨或完成訂單才會收到買家電子報。<br>Optional; unsubscribe anytime. Essential notices are unaffected. Buyer newsletters are sent after email verification and a shipped or completed order.</p>
         <p id="newsletterStatus" role="status"></p><button id="saveNewsletter" type="submit">儲存訂閱設定 / Save email preferences</button>
       </form>
-      <details class="password-section"><summary>變更密碼</summary><form id="passwordForm"><label>目前密碼<input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128"></label><label>新密碼<input name="password" type="password" autocomplete="new-password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128"></label><label>再次輸入新密碼<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128"></label><p class="hint">8 至 128 個字元，至少包含一個英文字母與數字。變更後所有裝置會登出，請使用新密碼重新登入。</p><button type="submit">更新密碼</button></form></details>
+      <details class="password-section"><summary>變更密碼</summary><form id="passwordForm"><label>目前密碼<input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128"></label><label>新密碼<input name="password" type="password" autocomplete="new-password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128"></label><label>再次輸入新密碼<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" maxlength="128"></label><p class="hint">8 個字元以上，至少包含一個英文字母與數字。變更後所有裝置會登出，請使用新密碼重新登入。</p><button type="submit">更新密碼</button></form></details>
     </section>
     <section class="panel orders"><div class="account-heading"><h2>購買紀錄</h2><button id="refreshOrders" type="button">重新整理</button></div><p class="hint">顯示登入此帳號後建立的訂單。過去未綁定會員的訂單不會自動歸戶。</p><div id="orders" aria-live="polite"></div><button id="moreOrders" type="button" hidden>載入更多</button></section>
   </div>
