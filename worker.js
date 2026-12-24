@@ -498,7 +498,7 @@ export default {
       else if(url.pathname==='/annual-greetings/unsubscribe')response=await annualUnsubscribe(request,env);
       else if(url.pathname==='/'&&url.searchParams.get('homepage-preview')==='1'&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/media/'))response=await publicCommerce(request,env,url)||new Response(null,{status:404});
-      else if(url.pathname==='/member-idle.js')response=new Response('('+idleClient.toString()+')();',{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
+      else if(url.pathname==='/member-idle.js')response=new Response('(function(){const __name=(target)=>target;('+idleClient.toString()+')();})();',{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/api/'))response=await api(request,env,url,ctx);
       else if((/^\/admin(?:\/|$)/i.test(url.pathname)||/^\/admin-(?!login(?:\.html)?\/?$)[^/.]+(?:\.html)?\/?$/i.test(url.pathname))&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(env.APP_ENV==='staging'&&url.pathname==='/robots.txt')response=new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8'}});
