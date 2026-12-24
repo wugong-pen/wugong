@@ -26,6 +26,8 @@ export async function paymentForm(order,env){
  if(order.payment==='ecpay_twqr'&&env.ECPAY_TWQR_ENABLED!=='true')abort(503,'歐付寶 TWQR 尚未開通');
  const origin=new URL(env.PAYMENT_ORIGIN);if(origin.protocol!=='https:'||origin.origin!==env.PAYMENT_ORIGIN)abort(503,'付款網址設定不完整');
  await lockPayment(env,order.order_number);
+ const reservation=await env.DB.prepare("SELECT r.state,r.expires_at,o.status FROM checkout_reservations r JOIN orders o ON o.order_number=r.order_number WHERE r.order_number=?").bind(order.order_number).first();
+ if(reservation?.state!=='paying'||reservation.status!=='pending'||Date.parse(reservation.expires_at)<=Date.now())abort(409,'付款期限已過或訂單狀態已變更，請返回會員中心，待核對後再重新下單。');
  const fields={MerchantID:c.merchant,MerchantTradeNo:order.order_number,MerchantTradeDate:new Date(Date.now()+8*3600000).toISOString().slice(0,19).replaceAll('-','/').replace('T',' '),PaymentType:'aio',TotalAmount:String(order.total),TradeDesc:'WUGONG order',ItemName:JSON.parse(order.items).map(i=>`${i.product} x ${i.quantity}`).join('#').slice(0,400),ReturnURL:origin.origin+'/api/payments/ecpay/notify',ClientBackURL:origin.origin+'/payment-return.html?order='+order.order_number+'&provider=ecpay',ChoosePayment:order.payment==='ecpay'?'Credit':'TWQR',EncryptType:'1'};
  await env.DB.prepare('INSERT OR IGNORE INTO ecpay_attempts(order_number,merchant_id,payment_type,fields) VALUES (?,?,?,?)').bind(order.order_number,c.merchant,fields.ChoosePayment,JSON.stringify(fields)).run();
  const saved=await env.DB.prepare('SELECT * FROM ecpay_attempts WHERE order_number=?').bind(order.order_number).first();
