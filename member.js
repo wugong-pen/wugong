@@ -112,10 +112,10 @@ card.append(node('h3',order.order_number),node('span',states[order.status]||'處
    const link=node('a',order.payment==='bank'?'查看匯款資料／回報':'查看付款狀態／繼續付款');link.href='/payment-return.html?'+new URLSearchParams({order:order.order_number,provider:order.payment});card.append(link);
   }
   if(order.payment==='ecpay'&&order.status==='pending')card.append(node('p','若已完成付款，請稍後按「重新整理」查看結果，請勿重複付款。','hint'));
-  const checkingOnline=order.status==='pending'&&order.reservation_state==='paying'&&['ecpay','ecpay_twqr'].includes(order.payment);
-  const unpaidActive=order.status==='pending'&&(order.reservation_state==='held'||order.reservation_state==='paying'&&order.payment==='bank');
+  const unpaidActive=order.status==='pending'&&!order.payment_reported&&!order.invoice&&(order.reservation_state==='held'||order.reservation_state==='paying'&&order.payment==='bank');
+  const checkingOnline=order.status==='pending'&&!unpaidActive;
   const unpaidReleased=['expired','cancelled'].includes(order.status)&&order.reservation_state==='released';
-  if((checkingOnline||unpaidActive||unpaidReleased)&&!order.payment_reported&&!order.payment_received&&!(order.payment==='paypal_invoice'&&order.invoice)){
+  if(!order.payment_received&&(order.status==='pending'||unpaidReleased&&!order.payment_reported&&!order.invoice)){
     const remove=node('button','刪除訂單 / Delete order');remove.type='button';remove.setAttribute('translate','no');
     remove.onclick=async()=>{
       const en=document.documentElement.lang==='en';
