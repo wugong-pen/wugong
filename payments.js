@@ -8,7 +8,7 @@ const origin='https://wugong-test.wugong-pen.workers.dev';
 // Provider capability only; checkout additionally requires an enabled shipping region.
 export function methods(env,country){
  const live=liveEnabled(env),test=env.APP_ENV==='staging'&&!live;
- return {paypal_invoice:(test||live)&&country!=='TW'&&COUNTRY_CODES.includes(country),ecpay:live&&country==='TW'&&!!(env.ECPAY_MERCHANT_ID&&env.ECPAY_HASH_KEY&&env.ECPAY_HASH_IV),ecpay_twqr:live&&country==='TW'&&env.ECPAY_TWQR_ENABLED==='true'&&!!(env.ECPAY_MERCHANT_ID&&env.ECPAY_HASH_KEY&&env.ECPAY_HASH_IV),bank:(test||live)&&country==='TW'&&!!bankConfig(env),linepay:false,paypal:test&&country!=='TW'&&COUNTRY_CODES.includes(country)&&!!(env.PAYPAL_SANDBOX_CLIENT_ID&&env.PAYPAL_SANDBOX_CLIENT_SECRET)};
+ return {paypal_invoice:(test||live)&&country!=='TW'&&COUNTRY_CODES.includes(country),ecpay:live&&country==='TW'&&!!(env.ECPAY_MERCHANT_ID&&env.ECPAY_HASH_KEY&&env.ECPAY_HASH_IV),ecpay_twqr:live&&country==='TW'&&env.ECPAY_TWQR_ENABLED==='true'&&!!(env.ECPAY_MERCHANT_ID&&env.ECPAY_HASH_KEY&&env.ECPAY_HASH_IV),bank:(test||live)&&country==='TW'&&!!bankConfig(env),linepay:live&&country==='TW',paypal:test&&country!=='TW'&&COUNTRY_CODES.includes(country)&&!!(env.PAYPAL_SANDBOX_CLIENT_ID&&env.PAYPAL_SANDBOX_CLIENT_SECRET)};
 }
 export function bankConfig(env){
  try{const b=JSON.parse((liveEnabled(env)?env.BANK_CONFIG:env.BANK_TEST_CONFIG)||'null');return b&&['bank','code','branch','holder','account'].every(k=>typeof b[k]==='string'&&b[k].trim())&&Number.isInteger(b.days)&&b.days>=1&&b.days<=30?b:null;}catch{return null;}
@@ -33,6 +33,12 @@ export async function start(order,env){
  sandbox(env);if(liveEnabled(env))await requireLiveOrder(env,order);if(env.PAYMENT_ORIGIN!==origin)fail(503,'測試付款網址尚未設定');
  if(methods(env,order.shipping_country)[order.payment]!==true)fail(503,'此付款方式尚未設定或不適用收件國家');
  if(order.status!=='pending')fail(409,'請查看訂單付款狀態');
+ if(order.payment==='linepay'){
+  const p=await env.DB.prepare("SELECT due_at,reported_at,remittance_last5,remittance_date FROM payment_attempts WHERE order_number=? AND provider='linepay' AND bank_details='linepay-qr-v1'").bind(order.order_number).first();
+  if(!p)fail(409,'此訂單不是吾鋼 LINE Pay QR Code 訂單，請聯絡客服');
+  await lockPayment(env,order.order_number);
+  return {linepayQr:true,expired:Date.parse(p.due_at)<=Date.now(),dueAt:p.due_at,reportedAt:p.reported_at,reference:p.remittance_last5,date:p.remittance_date};
+ }
  if(order.payment==='paypal_invoice')fail(409,'此訂單由管理員另寄 PayPal 帳單，請查看會員中心');
  await lockPayment(env,order.order_number);
  let p=await env.DB.prepare('SELECT * FROM payment_attempts WHERE order_number=?').bind(order.order_number).first();

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {liveSchema,reportBank,confirmBank} from './live-payments.js';
-import {reserveStatements} from './inventory.js';
+import {liveSchema,reportBank,confirmBank,reportLinePay,confirmLinePay} from './live-payments.js';
+import {reserveStatements,expireReservations} from './inventory.js';
+import {start,methods} from './payments.js';
 import {buyerNotificationPayload} from './order-notifications.js';
 import {checkMac,validLiveNotice,paymentForm,queryEcpay,notify} from './ecpay.js';
 function setup(){
@@ -60,5 +61,44 @@ test('approved TWQR uses live endpoint, enforces amount and settles stock/email 
  const form=await paymentForm(o,env);assert.equal(form.action,'https://payment.ecpay.com.tw/Cashier/AioCheckOut/V5');assert.equal(form.fields.ChoosePayment,'TWQR');
  const data={MerchantID:env.ECPAY_MERCHANT_ID,MerchantTradeNo:o.order_number,TradeAmt:'1000',TradeNo:'99887766',PaymentType:'TWQR_OPAY',TradeStatus:'1'};data.CheckMacValue=checkMac(data,env.ECPAY_HASH_KEY,env.ECPAY_HASH_IV);
  const send=async()=>new Response(new URLSearchParams(data));assert.equal(await queryEcpay(env,o,send),true);assert.equal(await queryEcpay(env,o,send),true);assert.equal(sql.prepare('SELECT status FROM orders').get().status,'paid');assert.equal(sql.prepare('SELECT count(*) n FROM order_notifications').get().n,1);assert.equal(sql.prepare("SELECT sold FROM inventory WHERE sku='product-fuji'").get().sold,1);
+ }finally{sql.close();}
+});
+
+test('manual LINE Pay QR only serves live domestic orders; report and admin confirmation protect inventory and receipts',async()=>{
+ const {sql,env,order}=setup();
+ try{
+  env.PAYMENT_ORIGIN='https://wugong-test.wugong-pen.workers.dev';
+  assert.equal(methods(env,'TW').linepay,true);
+  assert.equal(methods(env,'JP').linepay,false);
+  assert.equal(methods({...env,PAYMENTS_LIVE:'false',APP_ENV:'staging'},'TW').linepay,false);
+  const o=await order('LP001','linepay');o.shipping_country='TW';
+  const marker='linepay-qr-v1',deadline=new Date(Date.now()+86400000).toISOString();
+  sql.prepare("UPDATE checkout_reservations SET state='paying',expires_at=? WHERE order_number=?").run(deadline,o.order_number);
+  sql.prepare("INSERT INTO payment_attempts(order_number,provider,state,bank_details,due_at) VALUES (?,'linepay','fixture',?,?)").run(o.order_number,marker,deadline);
+  const begin=await start(o,env);assert.equal(begin.linepayQr,true);assert.equal(begin.reportedAt,null);
+  const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  await assert.rejects(reportLinePay(env,{...o,shipping_country:'JP'},{reference:'LP-123456',date:today}));
+  await assert.rejects(reportLinePay(env,o,{reference:'X',date:today}));
+  await assert.rejects(reportLinePay(env,o,{reference:'LP-123456',date:'2026-02-30'}));
+  const report={reference:'LP-123456',date:today};await reportLinePay(env,o,report);await reportLinePay(env,o,report);
+  assert.equal(sql.prepare("SELECT status FROM orders WHERE order_number=?").get(o.order_number).status,'pending');
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM payment_receipts").get().n,0);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM order_notifications").get().n,1);
+  assert.equal((await start(o,env)).reference,report.reference);
+  sql.prepare("UPDATE checkout_reservations SET expires_at='2000-01-01T00:00:00.000Z' WHERE order_number=?").run(o.order_number);
+  await expireReservations(env);assert.equal(sql.prepare("SELECT state FROM checkout_reservations WHERE order_number=?").get(o.order_number).state,'paying');
+  const proof={orderNumber:o.order_number,confirmed:true,amount:o.total,reference:report.reference};
+  await assert.rejects(confirmLinePay(env,{id:'admin'},{...proof,confirmed:false}));
+  await assert.rejects(confirmLinePay(env,{id:'admin'},{...proof,amount:1}));
+  await confirmLinePay(env,{id:'admin'},proof);
+  assert.equal(sql.prepare("SELECT status FROM orders WHERE order_number=?").get(o.order_number).status,'paid');
+  assert.equal(sql.prepare("SELECT provider FROM payment_receipts WHERE order_number=?").get(o.order_number).provider,'linepay');
+  assert.equal(sql.prepare("SELECT sold FROM inventory WHERE sku='product-fuji'").get().sold,1);
+  await assert.rejects(confirmLinePay(env,{id:'admin'},proof));
+  const next=await order('LP002','linepay');next.shipping_country='TW';
+  sql.prepare("UPDATE checkout_reservations SET state='paying' WHERE order_number=?").run(next.order_number);
+  sql.prepare("INSERT INTO payment_attempts(order_number,provider,state,bank_details,due_at) VALUES (?,'linepay','fixture',?,?)").run(next.order_number,marker,deadline);
+  await assert.rejects(confirmLinePay(env,{id:'admin'},{...proof,orderNumber:next.order_number}));
+  assert.equal(sql.prepare("SELECT status FROM orders WHERE order_number=?").get(next.order_number).status,'pending');
  }finally{sql.close();}
 });

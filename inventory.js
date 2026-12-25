@@ -17,7 +17,7 @@ export async function checkStock(env,items){
 }
 export function reserveStatements(env,number,items,payment){
  const counts=stockCounts(items);
- return [env.DB.prepare("INSERT INTO checkout_reservations(order_number,state,expires_at) VALUES (?,'held',?)").bind(number,new Date(Date.now()+(payment==='bank'?3*86400000:30*60000)).toISOString()),...Array.from(counts,([sku,count])=>[
+ return [env.DB.prepare("INSERT INTO checkout_reservations(order_number,state,expires_at) VALUES (?,'held',?)").bind(number,new Date(Date.now()+(['bank','linepay'].includes(payment)?3*86400000:30*60000)).toISOString()),...Array.from(counts,([sku,count])=>[
   // A failed quantity CHECK rolls back every statement in the D1 transaction.
   env.DB.prepare('INSERT INTO checkout_lines(order_number,sku,quantity) VALUES (?,?,CASE WHEN (SELECT available FROM inventory WHERE sku=?)>=? THEN ? ELSE 0 END)').bind(number,sku,sku,count,count),
   env.DB.prepare('UPDATE inventory SET available=available-? WHERE sku=?').bind(count,sku)

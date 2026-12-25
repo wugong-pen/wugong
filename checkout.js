@@ -1,4 +1,4 @@
-import {setupStore,restoreStore,syncStore,storeToken,setStoreAmount,manualStore,validateManualStore} from './checkout-store.js';
+import {setupStore,restoreStore,syncStore,storeToken,setStoreAmount,manualStore,validateManualStore} from './checkout-store.js?v=20261225-linepay';
 import {loadItemTranslations} from './i18n.js';
 import {countryOptions} from './countries.js';
 const $=id=>document.getElementById(id);
@@ -78,6 +78,7 @@ async function startPayment(orderNumber){
  if(!['ecpay','ecpay_twqr'].includes(pendingPayment)){
   const r=await fetch('/api/payments/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderNumber})});const data=await r.json();
   if(!r.ok||!data.success)throw new Error(data.error||'無法開始付款');
+  if(data.linepayQr){localStorage.removeItem('wugongCart');location.assign('/payment-return.html?'+new URLSearchParams({order:orderNumber,provider:'linepay'}));return;}
   if(data.bank){localStorage.removeItem('wugongCart');location.assign('/payment-return.html?'+new URLSearchParams({order:orderNumber,provider:'bank'}));return;}
   const u=new URL(data.redirect);if(u.protocol!=='https:'||!['sandbox-web-pay.line.me','www.sandbox.paypal.com'].includes(u.hostname))throw new Error('付款網址不符');
   localStorage.removeItem('wugongCart');location.assign(u.href);return;

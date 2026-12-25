@@ -1,7 +1,7 @@
 import {memberBirthdayCoupons,queueBirthdayGreetings,birthdayUnsubscribe} from './birthday-coupons.js';
 import {queueInquiry,listInquiries} from './order-notifications.js';
 import {manageLogistics,logisticsNotify} from './logistics.js';
-import {liveEnabled,liveSchema,reportBank,confirmBank} from './live-payments.js';
+import {liveEnabled,liveSchema,reportBank,confirmBank,reportLinePay,confirmLinePay} from './live-payments.js';
 import {newsletterSchema,newsletterPreferenceStatement,memberNewsletter,manageNewsletters,prepareNewsletterDeliveries,newsletterUnsubscribe} from './newsletter-store.js';
 import {listGuides,manageGuides} from './nib-guide-store.js';
 import {orderConversation,annualUnsubscribe,queueNewYearGreetings,queueNewYearPreview,memberEmailPayload,queueBuyerEmailPreviews,factoryDateForOrder,buyerNotificationStatement,shipmentNotification,notificationSchema,notificationStatement,drainNotifications,notificationStatus,queueTestNotification} from './order-notifications.js';
@@ -210,7 +210,7 @@ async function cancelUnpaidOrder(env,actor,number,{admin=false,bankUnpaidConfirm
   let creditVerified=false;
   if(admin&&ecpayUnpaidConfirmed){const o=await env.DB.prepare("SELECT o.*,r.expires_at,r.state AS reservation_state FROM orders o JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.payment IN ('ecpay','ecpay_twqr') AND o.status='pending'").bind(number).first();if(o?.reservation_state==='paying'&&Date.parse(o.expires_at)<Date.now()-40*60000)creditVerified=true;}
   const id=crypto.randomUUID(),owner=admin?'1=1':'EXISTS(SELECT 1 FROM member_orders mo WHERE mo.order_number=o.order_number AND mo.member_id=?)';
-  const eligible="SELECT 1 FROM orders o LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.status='pending' AND "+owner+" AND (r.state='held' OR (r.state='paying' AND o.payment='bank')"+(creditVerified?" OR (r.state='paying' AND o.payment IN ('ecpay','ecpay_twqr') AND julianday(r.expires_at)<=julianday('now','-40 minutes'))":"")+(admin?" OR r.state='released' OR (r.state IS NULL AND o.payment IN ('bank','paypal_invoice'))":"")+") AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND (o.payment<>'paypal_invoice' OR "+(admin&&invoiceCancelled?"1=1":"NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)")+") AND ("+(admin&&bankUnpaidConfirmed?"o.payment='bank' OR ":"")+"NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL))"+(admin?" AND (r.state IS NOT NULL OR NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.provider<>'bank'))":"");
+  const eligible="SELECT 1 FROM orders o LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND o.status='pending' AND "+owner+" AND (r.state='held' OR (r.state='paying' AND o.payment='bank')"+(admin&&bankUnpaidConfirmed?" OR (r.state='paying' AND o.payment='linepay' AND EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.provider='linepay' AND p.bank_details='linepay-qr-v1'))":"")+(creditVerified?" OR (r.state='paying' AND o.payment IN ('ecpay','ecpay_twqr') AND julianday(r.expires_at)<=julianday('now','-40 minutes'))":"")+(admin?" OR r.state='released' OR (r.state IS NULL AND o.payment IN ('bank','paypal_invoice'))":"")+") AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND (o.payment<>'paypal_invoice' OR "+(admin&&invoiceCancelled?"1=1":"NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)")+") AND ("+(admin&&bankUnpaidConfirmed?"o.payment IN ('bank','linepay') OR ":"")+"NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL))"+(admin?" AND (r.state IS NOT NULL OR NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.provider<>'bank'))":"");
   const owns='EXISTS(SELECT 1 FROM admin_audit WHERE id=?)';
   const result=await env.DB.batch([
     env.DB.prepare('INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS('+eligible+')').bind(id,actor.id,creditVerified?'order.cancel.ecpay_verified':admin?'order.cancel':'member.order.cancel',number,'pending','cancelled',new Date().toISOString(),number,...(admin?[]:[actor.id])),
@@ -278,6 +278,7 @@ async function adminApi(request,env,url,ctx) {
     if(method==='GET')return json({success:true,...await notificationStatus(env,url.searchParams.get('order'))});
     if(method==='POST'){const d=await body(request);if(d.kind==='newyear-preview'){await rate(env,`newyear-preview:${m.id}`,3);await queueNewYearPreview(env,d.email,d.key,m.id);await drainNotifications(env);return json({success:true,...await notificationStatus(env)});}if(d.kind==='buyer-preview'){await rate(env,`buyer-preview:${m.id}`,3);await queueBuyerEmailPreviews(env,d.email,d.key,m.id);await drainNotifications(env);return json({success:true,...await notificationStatus(env)});}await rate(env,`notification-test:${m.id}`,3);await queueTestNotification(env);await drainNotifications(env);return json({success:true,...await notificationStatus(env)});}
   }
+  if(path==='/api/admin/linepay/confirm'&&method==='POST'){await rate(env,'linepay-confirm:'+m.id,60);await confirmLinePay(env,m,await body(request));await drainNotifications(env);return json({success:true});}
   if(path==='/api/admin/bank/confirm'&&method==='POST'){await rate(env,`bank-confirm:${m.id}`,60);await confirmBank(env,m,await body(request));await drainNotifications(env);return json({success:true});}
   if(path==='/api/admin/manual-invoice'){
     if(method==='GET')return json({success:true,invoice:await readInvoice(env,text(url.searchParams.get('order'),60,'訂單編號'))});
@@ -448,12 +449,13 @@ async function api(request,env,url,ctx) {
   }
   if(path==='/api/shipping'&&method==='GET')return json({success:true,regions:await shippingRegions(env)});
   if(path==='/api/payments/methods'&&method==='GET'){await session(request,env);const country=url.searchParams.get('country'),regions=await shippingRegions(env);return json({success:true,methods:regions.some(r=>r.country===country&&r.fee!==null)?methods(env,country):{ecpay:false,bank:false,linepay:false,paypal:false}});}
-  if(['/api/payments/start','/api/payments/confirm','/api/payments/bank/report'].includes(path)&&method==='POST'){
+  if(['/api/payments/start','/api/payments/confirm','/api/payments/bank/report','/api/payments/linepay/report'].includes(path)&&method==='POST'){
     const m=await session(request,env);sandbox(env);await rate(env,'payments:'+m.id,40);const data=await body(request);
     const order=await env.DB.prepare('SELECT o.*,mo.shipping_country FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?').bind(text(data.orderNumber,60,'訂單編號'),m.id).first();
     if(!order)fail(404,'找不到此訂單');
-    if(path==='/api/payments/start')return json({success:true,...await start(order,env)});
+    if(path==='/api/payments/start'){await memberHiddenOrdersSchema(env);if(await env.DB.prepare('SELECT 1 FROM member_hidden_orders WHERE order_number=? AND member_id=?').bind(order.order_number,m.id).first())fail(409,'此訂單已從購買紀錄移除，請勿繼續付款；如已付款請聯絡客服。');return json({success:true,...await start(order,env)});}
     if(path==='/api/payments/confirm'){await confirm(order,env,data);return json({success:true});}
+    if(path==='/api/payments/linepay/report'){await reportLinePay(env,order,data);await drainNotifications(env);return json({success:true,message:'已收到 LINE Pay 付款回報，待人工核對；回報不代表付款完成'});}
     if(liveEnabled(env)){await reportBank(env,order,data);await drainNotifications(env);return json({success:true,message:'已收到回報，待人工核對；回報不代表付款完成'});}
     if(order.payment!=='bank'||order.status!=='pending')fail(409,'此訂單無法回報匯款');
     if(!/^\d{5}$/.test(data.last5||'')||!/^\d{4}-\d{2}-\d{2}$/.test(data.date||''))fail(400,'請輸入匯款帳號末五碼與日期');
@@ -482,7 +484,7 @@ async function api(request,env,url,ctx) {
     const manualBrand=manual?(manual.brand==='UNIMARTC2C'?'7-ELEVEN':'全家'):null;
     const name=text(manual?manual.name:c.name,100,'收件人姓名'),phone=text(manual?manual.phone:c.phone,40,'電話');
     const store=order.shipping==='cvs'?await selectedStore(env,m,order.storeToken):null;
-    if((store||manual)&&(c.country!=='TW'||!['bank','ecpay','ecpay_twqr'].includes(order.payment)))fail(400,'超商取貨限台灣信用卡、歐付寶 TWQR 或自行匯款');
+    if((store||manual)&&(c.country!=='TW'||!['bank','ecpay','ecpay_twqr','linepay'].includes(order.payment)))fail(400,'超商取貨限台灣信用卡、歐付寶 TWQR、吾鋼 LINE Pay 或自行匯款');
     if((store||manual)&&!/^09[0-9]{8}$/.test(phone))fail(400,'超商取貨請填寫 09 開頭的十碼手機號碼');
     const address=store?`${store.brand} ${store.name}（門市代碼 ${store.storeId}） ${store.address}`:manual?manualBrand+' '+text(manual.storeName,100,'門市名稱')+'（人工確認門市）':text(c.address,500,'收件地址');
     if(!COUNTRY_CODES.includes(c.country))fail(400,'請選擇收件國家／地區');
@@ -501,7 +503,7 @@ async function api(request,env,url,ctx) {
     await notificationSchema(env);
     const createdAt=new Date().toISOString();
     if(liveEnabled(env))await liveSchema(env);
-    const bank=payment==='bank'?bankConfig(env):null,dueAt=bank?new Date(Date.parse(createdAt)+bank.days*86400000).toISOString():null;
+    const bank=payment==='bank'?bankConfig(env):null,dueAt=bank||payment==='linepay'?new Date(Date.parse(createdAt)+(bank?.days||3)*86400000).toISOString():null;
     const taiwanOffset=8*3600000,dayLength=24*3600000;
     const taiwanDay=new Date(Date.parse(createdAt)+taiwanOffset).toISOString().slice(0,10);
     const dayStart=Date.parse(taiwanDay)-taiwanOffset,prefix=taiwanDay.replaceAll('-','');
@@ -519,7 +521,7 @@ async function api(request,env,url,ctx) {
       env.DB.prepare('INSERT INTO member_orders(order_number,member_id,shipping_country,request_key) VALUES (?,?,?,?)').bind(number,m.id,c.country,key),
       ...memberCardOrderStatements(env,q,m.id,number),...storeStatements(env,store,m,number),...shippingStatements(env,q,number),...reserveStatements(env,number,items,payment),
       ...(liveEnabled(env)?[env.DB.prepare('INSERT INTO live_orders(order_number,created_at) VALUES (?,?)').bind(number,createdAt)]:[]),
-      ...(bank&&liveEnabled(env)?[env.DB.prepare("INSERT INTO payment_attempts(order_number,provider,state,bank_details,due_at) VALUES (?,'bank',?,?,?)").bind(number,crypto.randomUUID(),JSON.stringify(bank),dueAt),env.DB.prepare("UPDATE checkout_reservations SET state='paying',expires_at=? WHERE order_number=?").bind(dueAt,number)]:[]),...couponStatements(env,q,m.id,number),...firstGiftStatements(env,firstGift,m.id,number,giftPhone(phone,c.country))
+      ...((bank||payment==='linepay')&&liveEnabled(env)?[env.DB.prepare("INSERT INTO payment_attempts(order_number,provider,state,bank_details,due_at) VALUES (?,?,?,?,?)").bind(number,payment,crypto.randomUUID(),bank?JSON.stringify(bank):'linepay-qr-v1',dueAt),env.DB.prepare("UPDATE checkout_reservations SET state='paying',expires_at=? WHERE order_number=?").bind(dueAt,number)]:[]),...couponStatements(env,q,m.id,number),...firstGiftStatements(env,firstGift,m.id,number,giftPhone(phone,c.country))
       ]);break;}catch(error){
         const retry=await env.DB.prepare('SELECT order_number FROM member_orders WHERE member_id=? AND request_key=?').bind(m.id,key).first();
         if(retry)return json({success:true,orderNumber:retry.order_number});

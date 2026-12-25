@@ -47,3 +47,35 @@ export async function confirmBank(env,admin,data){
  ]);
  if(!result[0].meta.changes)fail(409,'訂單已變更，未重複確認或寄信');
 }
+
+export async function reportLinePay(env,order,data){
+ await requireLiveOrder(env,order);
+ if(order.payment!=='linepay'||order.shipping_country!=='TW'||order.status!=='pending')fail(409,'此訂單無法回報 LINE Pay 付款');
+ const reference=typeof data.reference==='string'?data.reference.trim():'',day=data.date,today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+ if(!/^[A-Za-z0-9_-]{5,100}$/.test(reference)||!/^\d{4}-\d{2}-\d{2}$/.test(day||'')||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||day>today||day<new Date(Date.parse(order.created_at)+8*3600000).toISOString().slice(0,10))fail(400,'請填寫有效的付款日期及 LINE Pay 交易序號');
+ const stamp=new Date().toISOString();
+ const payload={from:env.MAIL_FROM,to:[ADMIN_EMAIL],reply_to:order.email,subject:'WUGONG 買家已回報 LINE Pay 付款 '+order.order_number,text:'買家已回報 LINE Pay 付款，請核對商家實際收款紀錄。此回報不代表已收款。\n\n訂單：'+order.order_number+'\n訂單金額：NT$'+order.total+'\n付款日期：'+day+'\n交易序號：'+reference+'\n\n'+env.MAIL_ORIGIN+'/admin-order-detail.html?order='+encodeURIComponent(order.order_number)};
+ // Existing manual-report fields store the reference; the provider and QR marker identify its meaning.
+ const result=await env.DB.batch([
+  env.DB.prepare("UPDATE payment_attempts SET remittance_last5=?,remittance_date=?,reported_at=? WHERE order_number=? AND provider='linepay' AND bank_details='linepay-qr-v1' AND EXISTS(SELECT 1 FROM orders o JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=payment_attempts.order_number AND o.status='pending' AND r.state='paying')").bind(reference,day,stamp,order.order_number),
+  env.DB.prepare('INSERT OR IGNORE INTO order_notifications(id,payload,created_at) SELECT ?,?,? WHERE changes()>0').bind('bank-report/'+order.order_number+'/'+day+'/'+reference,JSON.stringify(payload),stamp)
+ ]);
+ if(!result[0].meta.changes)fail(409,'訂單已變更，請聯絡客服確認');
+}
+export async function confirmLinePay(env,admin,data){
+ const order=await env.DB.prepare('SELECT * FROM orders WHERE order_number=?').bind(typeof data.orderNumber==='string'?data.orderNumber:'').first();
+ if(!order||order.payment!=='linepay'||order.status!=='pending')fail(409,'訂單已變更，請重新整理');
+ await requireLiveOrder(env,order);
+ const reference=typeof data.reference==='string'?data.reference.trim():'';
+ if(data.confirmed!==true||data.amount!==order.total||!/^[A-Za-z0-9_-]{5,100}$/.test(reference))fail(400,'請核對實際收款金額並填寫 LINE Pay 交易序號');
+ const id=crypto.randomUUID(),stamp=new Date().toISOString(),owns='EXISTS(SELECT 1 FROM admin_audit WHERE id=?)';
+ const result=await env.DB.batch([
+  env.DB.prepare("INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,next_status,created_at) SELECT ?,?,'linepay.paid',?,'pending','paid',? WHERE EXISTS(SELECT 1 FROM orders o JOIN checkout_reservations r ON r.order_number=o.order_number JOIN payment_attempts p ON p.order_number=o.order_number WHERE o.order_number=? AND o.payment='linepay' AND o.status='pending' AND r.state='paying' AND p.provider='linepay' AND p.bank_details='linepay-qr-v1') AND NOT EXISTS(SELECT 1 FROM payment_receipts WHERE order_number=? OR (provider='linepay' AND transaction_id=?))").bind(id,admin.id,order.order_number,stamp,order.order_number,order.order_number,reference),
+  env.DB.prepare("INSERT INTO payment_receipts(order_number,provider,transaction_id,amount,currency,verified_at) SELECT ?,'linepay',?,?,'TWD',? WHERE "+owns).bind(order.order_number,reference,order.total,stamp,id),
+  env.DB.prepare('UPDATE inventory SET sold=sold+COALESCE((SELECT quantity FROM checkout_lines WHERE sku=inventory.sku AND order_number=?),0) WHERE '+owns).bind(order.order_number,id),
+  env.DB.prepare("UPDATE checkout_reservations SET state='sold' WHERE order_number=? AND "+owns).bind(order.order_number,id),
+  env.DB.prepare("UPDATE orders SET status='paid' WHERE order_number=? AND "+owns).bind(order.order_number,id),
+  paidEmailStatement(env,order,owns,[id])
+ ]);
+ if(!result[0].meta.changes)fail(409,'訂單已變更、交易序號已使用，或不是正式 QR Code 訂單');
+}
