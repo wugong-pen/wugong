@@ -222,6 +222,21 @@ async function cancelUnpaidOrder(env,actor,number,{admin=false,bankUnpaidConfirm
   if(!result[0].meta.changes)fail(409,'訂單無法取消：已付款、已回報匯款、帳單已寄出、付款確認中或訂單狀態已變更。請先核對付款狀態。');
 }
 
+async function memberHiddenOrdersSchema(env){
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS member_hidden_orders(order_number TEXT NOT NULL,member_id TEXT NOT NULL,hidden_at TEXT NOT NULL,PRIMARY KEY(order_number,member_id))").run();
+}
+async function deleteMemberUnpaidOrder(env,member,number){
+  await memberHiddenOrdersSchema(env);
+  await expireReservations(env);
+  const order=await env.DB.prepare("SELECT o.status FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?").bind(number,member.id).first();
+  if(!order)fail(404,'找不到訂單');
+  if(order.status==='pending')await cancelUnpaidOrder(env,member,number);
+  await readInvoice(env,number);
+  await env.DB.prepare("INSERT OR IGNORE INTO member_hidden_orders(order_number,member_id,hidden_at) SELECT o.order_number,mo.member_id,? FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=? AND o.status IN ('cancelled','expired') AND r.state='released' AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)").bind(new Date().toISOString(),number,member.id).run();
+  const hidden=await env.DB.prepare("SELECT 1 FROM member_hidden_orders h JOIN orders o ON o.order_number=h.order_number WHERE h.order_number=? AND h.member_id=? AND o.status IN ('cancelled','expired')").bind(number,member.id).first();
+  if(!hidden)fail(409,'此訂單無法刪除，請確認是否已付款或正在確認款項，必要時請聯絡客服。');
+}
+
 async function adminApi(request,env,url,ctx) {
   const path=url.pathname,method=request.method;
   if(path==='/api/admin/login'&&method==='POST') {
@@ -413,6 +428,7 @@ async function api(request,env,url,ctx) {
     await env.DB.batch([env.DB.prepare('UPDATE members SET password_hash=?,updated_at=? WHERE id=?').bind(await hashPassword(secret),new Date().toISOString(),m.id),env.DB.prepare('DELETE FROM member_sessions WHERE member_id=?').bind(m.id),env.DB.prepare('DELETE FROM member_email_tokens WHERE member_id=?').bind(m.id)]);
     return json({success:true},200,{'Set-Cookie':cookie('',0)});
   }
+  if(path==='/api/member/orders/delete'&&method==='POST'){const m=await session(request,env);await rate(env,'member-cancel:'+m.id,30);const d=await body(request);await deleteMemberUnpaidOrder(env,m,text(d.orderNumber,60,'訂單編號'));return json({success:true});}
   if(path==='/api/member/orders/cancel'&&method==='POST'){const m=await session(request,env);await rate(env,'member-cancel:'+m.id,30);const d=await body(request);await cancelUnpaidOrder(env,m,text(d.orderNumber,60,'訂單編號'));return json({success:true});}
   if((path==='/api/member/orders'||path.startsWith('/api/member/orders/'))&&method==='GET') {
     const m=await session(request,env);await expireReservations(env);
@@ -422,7 +438,8 @@ async function api(request,env,url,ctx) {
       if(!order)fail(404,'找不到此訂單');return json({success:true,order:{...order,live_mode:liveEnabled(env),factory_date:await factoryDateForOrder(env,order.order_number),invoice:order.payment==='paypal_invoice'?await readInvoice(env,order.order_number):null}});
     }
     const page=Math.floor(Math.max(1,Math.min(100000,Number(url.searchParams.get('page'))||1)));
-    const result=await env.DB.prepare(base+' ORDER BY o.id DESC LIMIT 21 OFFSET ?').bind(m.id,(page-1)*20).all();
+    await memberHiddenOrdersSchema(env);
+    const result=await env.DB.prepare(base+" AND NOT (o.status IN ('cancelled','expired') AND EXISTS(SELECT 1 FROM member_hidden_orders h WHERE h.order_number=o.order_number AND h.member_id=mo.member_id)) ORDER BY o.id DESC LIMIT 21 OFFSET ?").bind(m.id,(page-1)*20).all();
     return json({success:true,orders:await Promise.all(result.results.slice(0,20).map(async o=>({...o,invoice:o.payment==='paypal_invoice'?await readInvoice(env,o.order_number):null}))),hasMore:result.results.length>20});
   }
   if(path==='/api/shipping'&&method==='GET')return json({success:true,regions:await shippingRegions(env)});
