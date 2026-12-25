@@ -3,7 +3,7 @@ let selected=null,goodsAmount=0;
 export function setStoreAmount(value){goodsAmount=value;syncStore();}
 export function manualStore(){return $('shipping').value==='cvs_manual'?{name:$('manualName').value,phone:$('manualPhone').value,brand:$('manualBrand').value,storeName:$('manualStoreName').value}:null;}
 export function validateManualStore(){return $('shipping').value!=='cvs_manual'||['manualName','manualPhone','manualStoreName'].every(k=>$(k).reportValidity());}
-const fields=['name','phone','address','country','note','checkoutCoupon','firstCoupon'];
+const fields=['name','phone','address','country','note','checkoutCoupon'];
 export function storeToken(){return $('shipping').value==='cvs'?selected?.token:null;}
 export function syncStore(){
  const domestic=$('country').value==='TW';

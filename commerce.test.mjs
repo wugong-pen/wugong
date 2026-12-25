@@ -549,3 +549,18 @@ test('qualifying checkout snapshot enforces card registration at real paid shipm
  const next=await call('/api/checkout/quote','POST',{items,country:'TW',phone:'0912345678'},'member');assert.equal(next.status,200,JSON.stringify(next.data));assert.equal(next.data.memberCardDiscount,Math.floor(next.data.subtotal*.05));assert.equal(next.data.memberCard.qualifies,false);
  sql.close();
 });
+
+test('checkout coupon menu lists only what this member can still redeem',async()=>{
+ const {sql,call}=setup(),menu=async()=>(await call('/api/checkout/coupons','GET',undefined,'member')).data.coupons;
+ assert.equal((await call('/api/checkout/coupons','GET',undefined,'')).status,401);
+ assert.deepEqual(await menu(),[]);
+ const month=new Date(Date.now()+8*3600000).toISOString().slice(5,7);sql.exec("INSERT OR REPLACE INTO product_categories VALUES ('product-fuji','wugong-traditional')");sql.prepare('UPDATE members SET birthday=?').run('1990-'+month+'-01');
+ const birthday=await menu();assert.equal(birthday.length,1);assert.equal(birthday[0].birthday,true);
+ const base={code:'SALE100',kind:'fixed',amount:100,maximum:100,minimum:0,scope:'all',target:'',starts:'2020-01-01',ends:'2099-01-01',quota:1,active:1,version:0};
+ for(const c of [base,{...base,code:'OFF',active:0},{...base,code:'OLD',ends:'2021-01-01'},{...base,code:'SOON',starts:'2098-01-01'}])assert.equal((await call('/api/admin/coupon','POST',c)).status,200);
+ assert.deepEqual((await menu()).map(c=>c.code),[birthday[0].code,'SALE100']);
+ const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];
+ for(const {code} of await menu())assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:code},'member')).data.coupon,code);
+ sql.exec("INSERT INTO orders(order_number,status) VALUES ('other-order','paid')");sql.prepare('INSERT INTO promotion_claims VALUES (?,?,?,?)').run('SALE100','owner','other-order',100);
+ assert.deepEqual((await menu()).map(c=>c.code),[birthday[0].code]);sql.close();
+});

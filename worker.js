@@ -10,7 +10,7 @@ import {shippingRegions,shippingQuote,shippingStatements,startStoreMap,storeMapR
 import {firstGiftQuote,firstGiftDetails,firstGiftKey,firstGiftStatements,firstSchema,giftPhone,giftNotice,memberFirstGifts} from './first-purchase.js';
 import {readHomepage,manageHomepage,retireHomepageCollections} from './homepage-store.js';
 import {publicContent,manageContent} from './content-store.js';
-import {discountQuote,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
+import {discountQuote,memberSelectableCoupons,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
 import {expireReservations,checkStock,reserveStatements} from './inventory.js';
 import {bankConfig,methods,start,confirm,reconcilePayments} from './payments.js';
 import {quote,paymentForm,notify,sandbox,reconcileEcpay} from './ecpay.js';
@@ -391,6 +391,7 @@ async function api(request,env,url,ctx) {
   if(path==='/api/member'&&method==='GET') {const m=await session(request,env,false);return json({success:true,member:m?publicMember(m):null,emailAvailable:mailAvailable(env,url)});}
   if(path==='/api/member/physical-card'&&method==='POST'){const m=await session(request,env);await rate(env,'card-claim:'+m.id,5);const number=normalizeCardNumber((await body(request)).cardNumber);if(!number)fail(400,'請填寫吾鋼會員卡編號');if(await readMemberCard(env,m.id))fail(409,'已有會員卡資料，請聯絡客服');try{await cardRegistrationStatement(env,m.id,number).run();}catch(e){if(String(e.message).includes('UNIQUE constraint failed'))fail(409,'已有會員卡資料，請聯絡客服');throw e;}return json({success:true,card:await readMemberCard(env,m.id)});}
   if(path==='/api/member/physical-card'&&method==='GET'){const m=await session(request,env);return json({success:true,card:await readMemberCard(env,m.id)});}
+  if(path==='/api/checkout/coupons'&&method==='GET'){const m=await session(request,env);return json({success:true,coupons:await memberSelectableCoupons(env,m.id)});}
   if(path==='/api/member/coupons'&&method==='GET'){
     const m=await session(request,env);
     return json({success:true,...await memberFirstGifts(env,m.id),birthdayCoupons:await memberBirthdayCoupons(env,m.id)});

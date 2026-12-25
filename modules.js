@@ -1,4 +1,4 @@
-import {birthdaySchema,birthdayCode,birthdayEligible,birthdayTarget,birthdayAdminStats} from './birthday-coupons.js';
+import {memberBirthdayCoupons,birthdaySchema,birthdayCode,birthdayEligible,birthdayTarget,birthdayAdminStats} from './birthday-coupons.js';
 import {bundleRecipes} from './product-bundles.js';
 import {manageShipping} from './shipping.js';
 import {manageFirstGift,firstSchema} from './first-purchase.js';
@@ -23,6 +23,13 @@ export async function discountQuote(env,q,code,member){
  q.gift=c.kind==='gift'?c.gift_text:'';
  if((c.kind!=='gift'&&q.discount<1)||q.total-q.discount<1)fail(400,'折抵後訂單金額須至少為 NT$1');
  q.total-=q.discount;q.coupon=c;return q;
+}
+// Coupons this member can still redeem, for the checkout menu. Cart eligibility is checked by the quote.
+export async function memberSelectableCoupons(env,member){
+ const now=new Date().toISOString();
+ const birthday=(await memberBirthdayCoupons(env,member)).filter(c=>c.state==='available').map(c=>({code:c.code,birthday:true}));
+ const general=(await env.DB.prepare('SELECT c.code,c.kind,c.amount,c.minimum,c.gift_text FROM promotions c WHERE c.active=1 AND c.starts<=? AND c.ends>? AND c.target!=? AND (SELECT count(*) FROM promotion_claims r WHERE r.code=c.code)<c.quota AND NOT EXISTS(SELECT 1 FROM promotion_claims r WHERE r.code=c.code AND r.member_id=?) ORDER BY c.ends,c.code LIMIT 100').bind(now,now,birthdayTarget,member).all()).results;
+ return [...birthday,...general];
 }
 export function couponStatements(env,q,member,order){if(!q.coupon)return [];const c=q.coupon,now=new Date().toISOString();return [
  env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM promotions WHERE code=? AND version=? AND active=1 AND starts<=? AND ends>?) AND (SELECT count(*) FROM promotion_claims WHERE code=?)<? AND NOT EXISTS(SELECT 1 FROM promotion_claims WHERE code=? AND member_id=?) THEN 1 ELSE 0 END').bind(c.code,c.version,now,now,c.code,c.quota,c.code,member),
