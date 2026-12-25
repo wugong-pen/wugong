@@ -228,13 +228,14 @@ async function memberHiddenOrdersSchema(env){
 async function deleteMemberUnpaidOrder(env,member,number){
   await memberHiddenOrdersSchema(env);
   await expireReservations(env);
-  const order=await env.DB.prepare("SELECT o.status,o.payment,r.state AS reservation_state FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?").bind(number,member.id).first();
-  if(!order)fail(404,'找不到訂單');
-  const checkingOnline=order.status==='pending'&&['ecpay','ecpay_twqr'].includes(order.payment)&&order.reservation_state==='paying';
-  if(order.status==='pending'&&!checkingOnline)await cancelUnpaidOrder(env,member,number);
   await readInvoice(env,number);
-  await env.DB.prepare("INSERT OR IGNORE INTO member_hidden_orders(order_number,member_id,hidden_at) SELECT o.order_number,mo.member_id,? FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=? AND ((o.status IN ('cancelled','expired') AND r.state='released') OR (o.status='pending' AND o.payment IN ('ecpay','ecpay_twqr') AND r.state='paying')) AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AND NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)").bind(new Date().toISOString(),number,member.id).run();
-  const hidden=await env.DB.prepare("SELECT 1 FROM member_hidden_orders h JOIN orders o ON o.order_number=h.order_number WHERE h.order_number=? AND h.member_id=? AND (o.status IN ('cancelled','expired') OR (o.status='pending' AND o.payment IN ('ecpay','ecpay_twqr') AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number)))").bind(number,member.id).first();
+  const order=await env.DB.prepare("SELECT o.status,o.payment,r.state AS reservation_state,EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number) AS payment_received,EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL) AS payment_reported,EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number) AS invoice_sent FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?").bind(number,member.id).first();
+  if(!order)fail(404,'找不到訂單');
+  const canCancel=order.status==='pending'&&!order.payment_received&&!order.payment_reported&&!order.invoice_sent&&(order.reservation_state==='held'||order.reservation_state==='paying'&&order.payment==='bank');
+  const checkingOnline=order.status==='pending'&&!canCancel;
+  if(canCancel)await cancelUnpaidOrder(env,member,number);
+  await env.DB.prepare("INSERT OR IGNORE INTO member_hidden_orders(order_number,member_id,hidden_at) SELECT o.order_number,mo.member_id,? FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number LEFT JOIN checkout_reservations r ON r.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=? AND ((o.status IN ('cancelled','expired') AND r.state='released' AND NOT EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_number=o.order_number AND p.reported_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM manual_invoices i WHERE i.order_number=o.order_number)) OR o.status='pending') AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number)").bind(new Date().toISOString(),number,member.id).run();
+  const hidden=await env.DB.prepare("SELECT 1 FROM member_hidden_orders h JOIN orders o ON o.order_number=h.order_number WHERE h.order_number=? AND h.member_id=? AND (o.status IN ('cancelled','expired') OR (o.status='pending' AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number)))").bind(number,member.id).first();
   if(!hidden)fail(409,'此訂單無法刪除，請確認是否已付款或正在確認款項，必要時請聯絡客服。');
   return {checkingOnline};
 }
@@ -442,7 +443,7 @@ async function api(request,env,url,ctx) {
     }
     const page=Math.floor(Math.max(1,Math.min(100000,Number(url.searchParams.get('page'))||1)));
     await memberHiddenOrdersSchema(env);
-    const result=await env.DB.prepare(base+" AND NOT ((o.status IN ('cancelled','expired') OR (o.status='pending' AND o.payment IN ('ecpay','ecpay_twqr') AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number))) AND EXISTS(SELECT 1 FROM member_hidden_orders h WHERE h.order_number=o.order_number AND h.member_id=mo.member_id)) ORDER BY o.id DESC LIMIT 21 OFFSET ?").bind(m.id,(page-1)*20).all();
+    const result=await env.DB.prepare(base+" AND NOT ((o.status IN ('cancelled','expired') OR (o.status='pending' AND NOT EXISTS(SELECT 1 FROM payment_receipts p WHERE p.order_number=o.order_number))) AND EXISTS(SELECT 1 FROM member_hidden_orders h WHERE h.order_number=o.order_number AND h.member_id=mo.member_id)) ORDER BY o.id DESC LIMIT 21 OFFSET ?").bind(m.id,(page-1)*20).all();
     return json({success:true,orders:await Promise.all(result.results.slice(0,20).map(async o=>({...o,invoice:o.payment==='paypal_invoice'?await readInvoice(env,o.order_number):null}))),hasMore:result.results.length>20});
   }
   if(path==='/api/shipping'&&method==='GET')return json({success:true,regions:await shippingRegions(env)});
