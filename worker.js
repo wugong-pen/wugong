@@ -95,6 +95,15 @@ async function memberActivity(request,env){
   return json({active:false,expired:!!key,key});
 }
 
+// Storefront only: form fields keep their menu so customers can still paste.
+function contextMenuGuard() {
+  document.addEventListener('contextmenu',event=>{
+    const target=event.target;
+    if(target instanceof Element&&target.closest('input,textarea,select,[contenteditable="true"]'))return;
+    event.preventDefault();
+  });
+}
+
 function idleClient() {
   const request=window.fetch.bind(window), path='/api/member/activity',ackKey='wugong-idle-ack',authKey='wugong-auth-change';
   let expires=0,known=false,busy=false,pending=null,alarm=0,trail=0,grace=0,lastPing=0,warning=null,generation=0,authPending=0,expiredKey=null,ackMemory=null;
@@ -553,7 +562,7 @@ export default {
       else if(url.pathname==='/annual-greetings/unsubscribe')response=await annualUnsubscribe(request,env);
       else if(url.pathname==='/'&&url.searchParams.get('homepage-preview')==='1'&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/media/'))response=await publicCommerce(request,env,url)||new Response(null,{status:404});
-      else if(url.pathname==='/member-idle.js')response=new Response('(function(){const __name=(target)=>target;('+idleClient.toString()+')();})();',{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
+      else if(url.pathname==='/member-idle.js')response=new Response('(function(){const __name=(target)=>target;('+idleClient.toString()+')();('+contextMenuGuard.toString()+')();})();',{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/api/'))response=await api(request,env,url,ctx);
       else if((/^\/admin(?:\/|$)/i.test(url.pathname)||/^\/admin-(?!login(?:\.html)?\/?$)[^/.]+(?:\.html)?\/?$/i.test(url.pathname))&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname==='/robots.txt')response=new Response(publicSearchSite(url)?publicRobots:'User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}});
