@@ -391,8 +391,8 @@ export const extraTranslations = {
   "首購贈品優惠券": "First-purchase gift",
   "正在確認首購優惠…": "Checking the first-purchase offer…",
   "正在載入優惠券…": "Loading coupons…",
-  "首次購買鋼筆時，系統會依收件國家自動套用一張首購贈品券，無須輸入折扣碼。": "When you buy your first fountain pen, the gift for your delivery country is applied automatically. No code is needed.",
-  "您目前有首購資格，結帳時會檢查收件電話。": "You are eligible for a first-purchase gift, subject to a recipient phone check at checkout.",
+  "首次購買鋼筆時，系統會自動套用一張首購贈品券，無須輸入折扣碼。": "When you buy your first fountain pen, a first-purchase gift coupon is applied automatically. No code is needed.",
+  "您目前有首購資格。": "You are eligible for a first-purchase gift.",
   "目前沒有開放的首購贈品優惠。": "No first-purchase gift offers are currently active.",
   "已有訂單保留首購資格。若該訂單取消或逾期，系統會重新判定。": "An existing order has reserved your first-purchase benefit. Eligibility is checked again if the order is canceled or expires.",
   "您的首購贈品已領取。": "You already received your first-purchase gift.",
@@ -594,7 +594,7 @@ Object.assign(extraTranslations,{'吾鋼實體會員卡編號（選填）':'WUGO
 
 patterns.unshift(['{{0}}｜待管理員核對','{{0}} | Pending verification'],['{{0}}｜已登錄，待隨貨寄出','{{0}} | Awaiting shipment'],['{{0}}｜會員卡已啟用','{{0}} | Card active']);
 
-Object.assign(translations,{'每月壽星獲贈專屬生日券：吾鋼與藏娥全品項 8 折，效期六個月，每年限一次，不限消費金額。金額折價券與會員卡優惠擇優。請完成信箱驗證以接收生日祝賀信。':'Birthday members receive a personal 20% off coupon for all WUGONG and Chang’e products, valid for six months, one use per year, no minimum spend. The best monetary coupon or card discount applies. Verify your email to receive birthday greetings.','生日專屬優惠券｜8 折':'Birthday coupon | 20% off','吾鋼與藏娥全品項，不限金額；旅鼠宅工坊與運費不適用。':'All WUGONG and Chang’e products, no minimum spend; Mellowisle and shipping excluded.','可使用':'Available','訂單保留中':'Reserved by order','已使用':'Used','已到期':'Expired','已停用':'Inactive','複製優惠碼':'Copy coupon code','已複製':'Copied','請手動複製優惠碼':'Please copy the code manually'});
+Object.assign(translations,{'當月壽星將獲贈專屬生日券，請先完成信箱驗證以利接收生日券。':'Members receive a personal birthday coupon in their birthday month. Please verify your email first so you can receive it.','生日專屬優惠券｜8 折':'Birthday coupon | 20% off','吾鋼與藏娥全品項，不限金額；旅鼠宅工坊與運費不適用。':'All WUGONG and Chang’e products, no minimum spend; Mellowisle and shipping excluded.','可使用':'Available','訂單保留中':'Reserved by order','已使用':'Used','已到期':'Expired','已停用':'Inactive','複製優惠碼':'Copy coupon code','已複製':'Copied','請手動複製優惠碼':'Please copy the code manually'});
 patterns.unshift(['有效期限（台灣時間）：{{0}}','Expires (Taipei time): {{0}}']);
 
 // Artisan story article; keys must match the published Chinese text.

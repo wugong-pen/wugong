@@ -73,7 +73,7 @@ async function loadCoupons(){
   const {state,offers,birthdayCoupons=[]}=await api('/api/member/coupons');
   if(!current())return;
   status.textContent={
-   available:offers.some(o=>o.active)?'您目前有首購資格，結帳時會檢查收件電話。':'目前沒有開放的首購贈品優惠。',
+   available:offers.some(o=>o.active)?'您目前有首購資格。':'目前沒有開放的首購贈品優惠。',
    reserved:'已有訂單保留首購資格。若該訂單取消或逾期，系統會重新判定。',
    used:'您的首購贈品已領取。',
    ineligible:'已有鋼筆購買紀錄，首購優惠不再適用。'
