@@ -112,15 +112,17 @@ card.append(node('h3',order.order_number),node('span',states[order.status]||'處
    const link=node('a',order.payment==='bank'?'查看匯款資料／回報':'查看付款狀態／繼續付款');link.href='/payment-return.html?'+new URLSearchParams({order:order.order_number,provider:order.payment});card.append(link);
   }
   if(order.payment==='ecpay'&&order.status==='pending')card.append(node('p','若已完成付款，請稍後按「重新整理」查看結果，請勿重複付款。','hint'));
+  const checkingOnline=order.status==='pending'&&order.reservation_state==='paying'&&['ecpay','ecpay_twqr'].includes(order.payment);
   const unpaidActive=order.status==='pending'&&(order.reservation_state==='held'||order.reservation_state==='paying'&&order.payment==='bank');
   const unpaidReleased=['expired','cancelled'].includes(order.status)&&order.reservation_state==='released';
-  if((unpaidActive||unpaidReleased)&&!order.payment_reported&&!order.payment_received&&!(order.payment==='paypal_invoice'&&order.invoice)){
+  if((checkingOnline||unpaidActive||unpaidReleased)&&!order.payment_reported&&!order.payment_received&&!(order.payment==='paypal_invoice'&&order.invoice)){
     const remove=node('button','刪除訂單 / Delete order');remove.type='button';remove.setAttribute('translate','no');
     remove.onclick=async()=>{
       const en=document.documentElement.lang==='en';
-      if(!confirm(en?'Remove this unpaid order from your purchase history? Any reserved stock and coupon eligibility will be released. If you have already paid, do not delete it; contact customer service.':'確認刪除未付款訂單？訂單將從購買紀錄移除，尚未釋放的商品庫存及優惠券資格會一併釋放。若已付款，請勿刪除並聯絡客服。'))return;
+      const confirmation=checkingOnline?(en?'Remove this order from your purchase history while its payment is checked? Do not continue paying. If payment is confirmed, the order will reappear.':'確認刪除付款結果確認中的訂單？訂單將先從購買紀錄移除，請勿繼續付款；若確認已付款，訂單會重新顯示。'):(en?'Remove this unpaid order from your purchase history? Any reserved stock and coupon eligibility will be released. If you have already paid, do not delete it; contact customer service.':'確認刪除未付款訂單？訂單將從購買紀錄移除，尚未釋放的商品庫存及優惠券資格會一併釋放。若已付款，請勿刪除並聯絡客服。');
+      if(!confirm(confirmation))return;
       remove.disabled=true;
-      try{await api('/api/member/orders/delete','POST',{orderNumber:order.order_number});await loadOrders(true);void loadCoupons();message(en?'Order removed from your purchase history.':'訂單已從購買紀錄移除。');}
+      try{const result=await api('/api/member/orders/delete','POST',{orderNumber:order.order_number});await loadOrders(true);void loadCoupons();message(result.checkingOnline?(en?'Order removed while payment is checked. Do not pay again.':'訂單已從購買紀錄移除；付款結果仍在確認，請勿重複付款。'):(en?'Order removed from your purchase history.':'訂單已從購買紀錄移除。'));}
       catch(e){remove.disabled=false;message(e.message,true);}
     };card.append(remove);
   }
