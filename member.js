@@ -7,6 +7,25 @@ const next=params.get('next')==='checkout';
 const loginResult=params.get('login');
 if(loginResult){params.delete('login');history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash);}
 $('loginNext').value=next?'checkout':'';
+// Remember only the email address, explicitly opted in on this browser.
+const loginForm=$('loginForm'),rememberLoginEmail=$('rememberLoginEmail');
+if(rememberLoginEmail){
+  const loginEmail=loginForm.elements.email,key='wugong.member.rememberEmail';
+  try{
+    const saved=localStorage.getItem(key);
+    if(saved){loginEmail.value=saved;rememberLoginEmail.checked=true;}
+  }catch{}
+  function syncRememberedEmail(){
+    try{
+      const value=loginEmail.value.trim();
+      if(rememberLoginEmail.checked&&value&&loginEmail.validity.valid)localStorage.setItem(key,value);
+      else localStorage.removeItem(key);
+    }catch{}
+  }
+  rememberLoginEmail.addEventListener('change',syncRememberedEmail);
+  loginEmail.addEventListener('input',syncRememberedEmail);
+  loginForm.addEventListener('submit',syncRememberedEmail);
+}
 let page=1,member=null,emailAvailable=false,authGeneration=0;
 const emailLink=new URLSearchParams(location.hash.slice(1));
 let emailAction=['verify','reset'].includes(emailLink.get('action'))?emailLink.get('action'):null;
