@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import worker from './worker.js';
+
+const official='https://wugong-pen.com';
+const preview='https://wugong-test.wugong-pen.workers.dev';
+const homepage=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+const env={APP_ENV:'staging',PAYMENTS_LIVE:'true',ASSETS:{fetch:async()=>new Response(homepage,{headers:{'Content-Type':'text/html'}})}};
+const request=(origin,path)=>worker.fetch(new Request(origin+path),env);
+
+test('official homepage is indexable and provides site metadata',async()=>{
+ const response=await request(official,'/');
+ assert.equal(response.headers.get('X-Robots-Tag'),null);
+ const html=await response.text();
+ assert.match(html,/<title>WUGONG 吾鋼/);
+ assert.match(html,/<meta name="description" content="WUGONG 吾鋼/);
+ assert.match(html,/<link rel="canonical" href="https:\/\/wugong-pen\.com\/">/);
+ assert.match(html,/"@type":"WebSite"/);
+});
+test('official robots and sitemap allow discovery of public pages only',async()=>{
+ const robots=await (await request(official,'/robots.txt')).text();
+ assert.match(robots,/Allow: \/\n/);
+ assert.match(robots,/Disallow: \/admin/);
+ assert.match(robots,/Disallow: \/member/);
+ assert.match(robots,/Disallow: \/payment-return/);
+ const response=await request(official,'/sitemap.xml');
+ assert.equal(response.status,200);
+ const sitemap=await response.text();
+ assert.match(sitemap,/<loc>https:\/\/wugong-pen\.com\/<\/loc>/);
+ assert.doesNotMatch(sitemap,/<loc>[^<]*\/(member|admin|payment-return|cart|checkout)/);
+});
+test('preview host and private pages keep noindex headers',async()=>{
+ assert.match((await request(preview,'/')).headers.get('X-Robots-Tag'),/noindex/);
+ assert.equal(await (await request(preview,'/robots.txt')).text(),'User-agent: *\nDisallow: /\n');
+ assert.equal((await request(preview,'/sitemap.xml')).status,404);
+ for(const path of ['/member','/member.html','/cart','/payment-return','/admin-login','/wugong-linepay-qr.png','/?homepage-preview=1']){
+   assert.match((await request(official,path)).headers.get('X-Robots-Tag'),/noindex/,path);
+ }
+});

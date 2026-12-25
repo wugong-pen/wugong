@@ -536,6 +536,10 @@ async function api(request,env,url,ctx) {
   }
   fail(404,'找不到此功能');
 }
+const publicSearchSite=url=>url.origin==='https://wugong-pen.com';
+const privateSearchPath=url=>/^\/(?:admin(?:[-/.]|$)|api(?:\/|$)|member(?:[./]|$)|cart(?:[./]|$)|checkout(?:[./]|$)|payment-return(?:[./]|$)|logistics(?:\/|$)|cvs(?:\/|$)|newsletter(?:\/|$)|birthday-greetings(?:\/|$)|annual-greetings(?:\/|$)|wugong-linepay-qr\.png$)/i.test(url.pathname)||url.searchParams.has('homepage-preview');
+const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['admin','member','cart','checkout','payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
+const publicSitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/brands','/shop','/content','/nib-guide','/official-social','/shopping-guide','/mellowisle-pens','/mellowisle-collaborations'].map(path=>'<url><loc>https://wugong-pen.com'+path+'</loc></url>').join('')+'</urlset>';
 export default {
   async scheduled(event,env){await retireHomepageCollections(env).catch(e=>console.error("Collection retirement deferred",e.message));await queueNewYearGreetings(env);await queueBirthdayGreetings(env).catch(e=>console.error('Birthday coupons deferred',e.message));await prepareNewsletterDeliveries(env);await drainNotifications(env);if(env.APP_ENV==='staging'||liveEnabled(env)){await expireReservations(env);await reconcilePayments(env);await reconcileEcpay(env);}},
   async fetch(request,env,ctx) {
@@ -552,7 +556,8 @@ export default {
       else if(url.pathname==='/member-idle.js')response=new Response('(function(){const __name=(target)=>target;('+idleClient.toString()+')();})();',{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
       else if(url.pathname.startsWith('/api/'))response=await api(request,env,url,ctx);
       else if((/^\/admin(?:\/|$)/i.test(url.pathname)||/^\/admin-(?!login(?:\.html)?\/?$)[^/.]+(?:\.html)?\/?$/i.test(url.pathname))&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
-      else if(env.APP_ENV==='staging'&&url.pathname==='/robots.txt')response=new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8'}});
+      else if(url.pathname==='/robots.txt')response=new Response(publicSearchSite(url)?publicRobots:'User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}});
+      else if(url.pathname==='/sitemap.xml')response=publicSearchSite(url)?new Response(publicSitemap,{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}}):new Response(null,{status:404});
       else if(/^\/checkout(?:\.html)?\/?$/.test(url.pathname)&&!await session(request,env,false))response=new Response(null,{status:303,headers:{Location:'/member.html?next=checkout','Cache-Control':'no-store'}});
       else{
         if(/^\/collection(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/content.html','Cache-Control':'no-store'}});
@@ -571,7 +576,7 @@ export default {
         result.headers.set('Cache-Control','no-store');result.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');
         result.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; base-uri 'none'; form-action 'self' https://logistics.ecpay.com.tw; frame-ancestors 'none'");
       }
-      if(env.APP_ENV==='staging')result.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');
+      if(!publicSearchSite(url)||privateSearchPath(url))result.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');
       if(url.pathname==='/'&&url.searchParams.get('homepage-preview')==='1'){result.headers.set('X-Frame-Options','SAMEORIGIN');result.headers.set('Content-Security-Policy',"frame-ancestors 'self'");result.headers.set('Cache-Control','no-store');result.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');}
       if(/^\/(member|checkout)(\.html)?\/?$/.test(url.pathname))result.headers.set('Cache-Control','no-store');
       if(/^\/member(\.html)?\/?$/.test(url.pathname))result.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
