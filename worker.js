@@ -549,7 +549,7 @@ async function api(request,env,url,ctx) {
 const publicSearchSite=url=>url.origin==='https://wugong-pen.com';
 const privateSearchPath=url=>/^\/(?:admin(?:[-/.]|$)|api(?:\/|$)|member(?:[./]|$)|cart(?:[./]|$)|checkout(?:[./]|$)|payment-return(?:[./]|$)|logistics(?:\/|$)|cvs(?:\/|$)|newsletter(?:\/|$)|birthday-greetings(?:\/|$)|annual-greetings(?:\/|$)|wugong-linepay-qr\.png$)/i.test(url.pathname)||url.searchParams.has('homepage-preview');
 const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['admin','member','cart','checkout','payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
-const publicSitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/brands','/shop','/content','/nib-guide','/official-social','/shopping-guide','/mellowisle-pens','/mellowisle-collaborations'].map(path=>'<url><loc>https://wugong-pen.com'+path+'</loc></url>').join('')+'</urlset>';
+const publicSitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/brands','/shop','/content','/nib-guide','/official-social','/shopping-guide'].map(path=>'<url><loc>https://wugong-pen.com'+path+'</loc></url>').join('')+'</urlset>';
 export default {
   async scheduled(event,env){await retireHomepageCollections(env).catch(e=>console.error("Collection retirement deferred",e.message));await queueNewYearGreetings(env);await queueBirthdayGreetings(env).catch(e=>console.error('Birthday coupons deferred',e.message));await prepareNewsletterDeliveries(env);await drainNotifications(env);if(env.APP_ENV==='staging'||liveEnabled(env)){await expireReservations(env);await reconcilePayments(env);await reconcileEcpay(env);}},
   async fetch(request,env,ctx) {
@@ -571,6 +571,8 @@ export default {
       else if(/^\/checkout(?:\.html)?\/?$/.test(url.pathname)&&!await session(request,env,false))response=new Response(null,{status:303,headers:{Location:'/member.html?next=checkout','Cache-Control':'no-store'}});
       else{
         if(/^\/collection(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/content.html','Cache-Control':'no-store'}});
+        const workshopPage=url.pathname.match(/^\/(mellowisle-(?:pens|collaborations))(?:\.html)?\/?$/);
+        if(workshopPage)return new Response(null,{status:302,headers:{Location:'/shop.html?category='+workshopPage[1],'Cache-Control':'no-store'}});
         const legacy=url.pathname.match(/^\/product-(egypt|fuji|huangshan|lushan|pojun|sihuang)(?:\.html)?\/?$/);
         if(/^\/category-(craft|special)(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/shop.html?category=pen','Cache-Control':'no-store'}});
         if(legacy)return new Response(null,{status:302,headers:{Location:'/product.html?family='+encodeURIComponent('product-'+legacy[1]),'Cache-Control':'no-store'}});
