@@ -112,3 +112,10 @@ Validation: 47 tests passed, including D1 manual-invoice ownership, stale edits,
 ## Administrator order email notifications — 2026-09-25
 New successful orders atomically enqueue a plain-text email snapshot addressed only to wugong.pen@gmail.com. Uses the existing Resend secret, MAIL_FROM and MAIL_ORIGIN. Existing orders are not backfilled. Order confirmation schedules delivery; the existing five-minute cron retries with a database lease and the same Resend idempotency key/payload. Messages stop for manual attention after ten attempts or 23 hours from first attempt to avoid retrying beyond the provider's 24-hour deduplication window. Missing configuration retains the queue without attempting delivery.
 Order management and detail pages expose restricted notification status, plus an administrator-only rate-limited synthetic test email button. Provider acceptance is not inbox delivery. No payment status or inventory is changed by notification failures.
+
+## 買家刪除訂單（2026-12-26）
+
+- 買家刪除未付款訂單時，立即取消訂單、釋放商品庫存與優惠券資格，不需管理員確認，適用所有付款方式。
+- 信用卡／TWQR 刪除前先向綠界查詢；已付款則入帳並拒絕刪除。
+- 曾回報付款或已寄 PayPal 帳單的訂單，刪除後寄信提醒管理員核對款項或取消帳單。
+- 訂單取消後才收到綠界款項時，不恢復訂單與庫存，寄信通知管理員退款。

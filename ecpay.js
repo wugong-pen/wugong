@@ -1,6 +1,6 @@
 import {liveEnabled,requireLiveOrder,paidEmailStatement} from './live-payments.js';
 import {lockPayment} from './inventory.js';
-import {drainNotifications} from './order-notifications.js';
+import {drainNotifications,latePaymentStatement} from './order-notifications.js';
 // Legacy signature fixtures use public sandbox credentials from https://developers.ecpay.com.tw/2856/
 import { createHash, timingSafeEqual } from 'node:crypto';
 export const ENDPOINT='https://payment-stage.ecpay.com.tw/Cashier/AioCheckOut/V5';
@@ -55,7 +55,7 @@ export async function reconcileEcpay(env){
  if(!liveEnabled(env)||!env.ECPAY_MERCHANT_ID)return;
  await ecpaySchema(env);
  const stamp=new Date().toISOString(),before=new Date(Date.now()-10*60000).toISOString();
- const rows=await env.DB.prepare("SELECT o.* FROM orders o JOIN ecpay_attempts a ON a.order_number=o.order_number WHERE o.status='pending' AND o.created_at<? AND (a.checked_at IS NULL OR a.checked_at<?) ORDER BY COALESCE(a.checked_at,'') LIMIT 5").bind(before,before).all();
+ const rows=await env.DB.prepare("SELECT o.* FROM orders o JOIN ecpay_attempts a ON a.order_number=o.order_number WHERE (o.status='pending' OR (o.status='cancelled' AND o.created_at>?)) AND o.created_at<? AND (a.checked_at IS NULL OR a.checked_at<?) ORDER BY COALESCE(a.checked_at,'') LIMIT 5").bind(new Date(Date.now()-3*86400000).toISOString(),before,before).all();
  for(const order of rows.results){try{await queryEcpay(env,order);}catch{console.error('ECPay reconciliation pending',order.order_number);}await env.DB.prepare('UPDATE ecpay_attempts SET checked_at=? WHERE order_number=?').bind(stamp,order.order_number).run();}
 }
 async function settleEcpay(env,order,transaction){
@@ -69,6 +69,10 @@ async function settleEcpay(env,order,transaction){
   paidEmailStatement(env,order,owns,args)
  ]);
  const receipt=await env.DB.prepare('SELECT * FROM payment_receipts WHERE order_number=?').bind(order.order_number).first();
+ if(!receipt&&['cancelled','expired'].includes((await env.DB.prepare('SELECT status FROM orders WHERE order_number=?').bind(order.order_number).first())?.status)){
+  // Money arrived after cancellation: never revive the order or stock; alert the owner once.
+  await latePaymentStatement(env,order,transaction).run();return;
+ }
  if(!receipt||receipt.provider!=='ecpay'||receipt.transaction_id!==transaction||receipt.amount!==order.total)abort(409,'付款需人工確認');
 }
 export async function notify(request,env){
