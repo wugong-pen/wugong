@@ -1,5 +1,6 @@
 // Reviewed storefront copy. Exact matches only; never modify submitted values.
 export const translations = {
+  "WUGONG 吾鋼，來自台灣高雄的手工鋼筆品牌。融合金工、木作、銀雕與天然漆藝，創作兼具書寫性能與收藏價值的鋼筆及書寫器物。": "WUGONG is a handmade fountain pen brand from Kaohsiung, Taiwan. We combine metalwork, woodwork, silver carving and natural lacquer art to create fountain pens and writing instruments valued for both writing performance and collectability.",
   "官方社群": "Official Social Channels",
   "LINE 官方": "Official LINE Account",
   "筆聚": "Pen Meetups",
