@@ -601,7 +601,12 @@ test('main photo slideshow keeps the first photo and publishes the others only w
  assert.equal((await save(config)).status,200);
  const open=(await call('/api/homepage','GET',undefined,'')).data.config;assert.equal(open.slides.length,1);assert.equal(open.image,config.image);assert.equal(open.slides[0].link,'/content.html?kind=events');
  assert.equal((await call('/api/admin/homepage','GET')).data.config.slides.length,3);
- assert.deepEqual(publicHomepage({config:{},version:1}).config.slides,[]);sql.close();
+ assert.deepEqual(publicHomepage({config:{},version:1}).config.slides,[]);
+ // Phone photos are optional, saved with their slide and must be this site's own uploads.
+ assert.equal(open.slides[0].mobile,'');assert.equal(open.imageMobile,'');
+ for(const src of ['https://evil.test/a.jpg','/media/'+'0'.repeat(64)]){assert.equal((await save({...config,imageMobile:src},1)).status,400);assert.equal((await save({...config,slides:[slide({mobile:src})]},1)).status,400);}
+ assert.equal((await save({...config,imageMobile:'/28731.jpg',slides:[slide({starts:'2020-01-01',ends:'2099-12-31',mobile:'/964161_0.jpg'})]},1)).status,200);
+ const phone=(await call('/api/homepage','GET',undefined,'')).data.config;assert.equal(phone.imageMobile,'/28731.jpg');assert.equal(phone.slides[0].mobile,'/964161_0.jpg');sql.close();
 });
 
 test('a listing deadline takes every variant off sale on time and can be lifted',async()=>{

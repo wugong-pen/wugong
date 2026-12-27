@@ -2,7 +2,7 @@ import {slideActive,validateLink} from './homepage-config.js';
 let previous='',position=0,dispose=()=>{};
 // The first photo is permanent; the others only appear within their display dates.
 export function heroSlides(config,preview=false,now=Date.now()){
- const first=config.image?[{src:config.image,position:config.imagePosition,fit:'cover',text:true,link:config.imageLink||'',caption:''}]:[];
+ const first=config.image?[{src:config.image,position:config.imagePosition,fit:'cover',text:true,link:config.imageLink||'',caption:'',mobile:config.imageMobile||''}]:[];
  return [...first,...(config.slides||[]).filter(s=>s?.src&&(preview||slideActive(s,now)))];
 }
 export function renderHero(config,preview=false){
@@ -10,15 +10,22 @@ export function renderHero(config,preview=false){
  const hero=document.getElementById('home'),controller=new AbortController();let timer=0;
  dispose=()=>{controller.abort();clearInterval(timer);hero.classList.remove('has-slides','hide-hero-text');hero.querySelectorAll('.hero-slides,.hero-slide-link,.hero-slide-controls').forEach(el=>el.remove());};
  const links=slides.map(s=>{try{return validateLink(s.link);}catch{return '';}});
- if(slides.length<2&&!links[0]&&(!slides.length||slides[0].text))return;
+ if(slides.length<2&&!links[0]&&(!slides.length||slides[0].text&&!slides[0].mobile))return;
  const node=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;if(text)el.textContent=text;return el;},listen=(el,type,fn,options)=>el.addEventListener(type,fn,{signal:controller.signal,...options});
  hero.classList.add('has-slides');const stage=node('div','hero-slides'),layers=slides.map(s=>{const el=node('div','hero-slide');el.setAttribute('role','img');el.setAttribute('aria-label',s.caption||'WUGONG');stage.append(el);return el;});
  const cover=node('a','hero-slide-link');cover.tabIndex=-1;cover.setAttribute('aria-hidden','true');const controls=node('div','hero-slide-controls'),more=node('a','hero-slide-more','了解更多 →');
  let current=0,hover=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
  // Load a photo only when it is showing or next in line.
  const load=i=>{const s=slides[i],el=layers[i];if(el.style.backgroundImage)return;const shade=s.text?config.overlay/100:0;el.style.backgroundImage=`linear-gradient(rgba(0,0,0,${shade}),rgba(0,0,0,${shade})),url("${s.src}")`;el.style.backgroundPosition='center,'+s.position;el.style.backgroundSize='cover,'+s.fit;el.style.backgroundRepeat='no-repeat';el.style.backgroundColor=config.background;
-  // Phones show a wide poster whole instead of cutting off its sides; see .is-wide in homepage-media.css.
-  if(!s.text){const photo=new Image();photo.onload=()=>{if(photo.naturalWidth>photo.naturalHeight){el.style.setProperty('--photo',`url("${s.src}")`);el.classList.add('is-wide');}};photo.src=s.src;}};
+  fitPhone(i);};
+ // Phones use the slide's own phone photo when it has one, and show a wide poster whole instead of cutting off its sides; see homepage-media.css.
+ const phone=matchMedia('(max-width:768px) and (orientation:portrait)');
+ function fitPhone(i){
+  const s=slides[i],el=layers[i];if(!phone.matches||el.dataset.phone)return;el.dataset.phone='1';const src=s.mobile||s.src;
+  el.style.setProperty('--photo',`url("${src}")`);el.style.setProperty('--shade',String(s.text?config.overlay/100:0));if(s.mobile)el.classList.add('is-phone');
+  if(!s.text){const photo=new Image();photo.onload=()=>{if(photo.naturalWidth>photo.naturalHeight)el.classList.add('is-wide');};photo.src=src;}
+ }
+ listen(phone,'change',()=>layers.forEach((el,i)=>{if(el.style.backgroundImage)fitPhone(i);}));
  const dots=slides.map((s,i)=>{const b=node('button','hero-slide-dot');b.type='button';b.setAttribute('aria-label',`${i+1} / ${slides.length}`);listen(b,'click',()=>{show(i);restart();});return b;});
  function show(i){
   current=position=(i+slides.length)%slides.length;load(current);if(slides.length>1)load((current+1)%slides.length);

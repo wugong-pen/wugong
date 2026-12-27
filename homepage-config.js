@@ -17,7 +17,7 @@ export const textFields = [
  ['craft','工藝介紹內容','#craft > p','真正的工藝不只是外觀，而是對每一道工序的堅持。\n從設計草圖開始，經過加工、研磨、組裝與細節修整，WUGONG 希望讓每一件作品，都能在時間中持續留下質感。',18,'#ddd2bf','sans']
 ];
 export const fonts={sans:'"Noto Sans TC",Arial,sans-serif',serif:'Georgia,"Noto Serif TC",serif',kai:'"標楷體",DFKai-SB,KaiTi,serif'};
-export function defaults(){return {logo:'/964161_0.jpg',image:'/28731.jpg',imagePosition:'center',overlay:52,background:'#111111',backgroundImage:'',sectionBackground:'#181818',media:[],imageLink:'',slideInterval:5,slides:[],texts:Object.fromEntries(textFields.map(([id,,,text,size,color,font])=>[id,{text,size,color,font}]))};}
+export function defaults(){return {logo:'/964161_0.jpg',image:'/28731.jpg',imagePosition:'center',overlay:52,background:'#111111',backgroundImage:'',sectionBackground:'#181818',media:[],imageMobile:'',imageLink:'',slideInterval:5,slides:[],texts:Object.fromEntries(textFields.map(([id,,,text,size,color,font])=>[id,{text,size,color,font}]))};}
 const bad=message=>{throw Object.assign(new Error(message),{status:400});};
 // Scheduled main photos: dates are whole days in Taiwan, and the last day is included.
 export const maxSlides=5;
@@ -49,8 +49,8 @@ export function validateHomepage(value){
  const place=v=>{if(!['center','top','bottom','left','right'].includes(v))bad('照片位置不正確');return v;},day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
  const slideInterval=value.slideInterval??5;if(!Number.isInteger(slideInterval)||slideInterval<3||slideInterval>15)bad('主照片停留秒數請設定在 3 至 15 秒');
  const slideList=value.slides??[];if(!Array.isArray(slideList)||slideList.length>maxSlides)bad('首頁主照片最多 6 張');
- const slides=slideList.map((s,i)=>{const name='第 '+(i+2)+' 張主照片';if(!s||!s.src||typeof s.text!=='boolean'||!['cover','contain'].includes(s.fit)||typeof s.caption!=='string'||s.caption.length>200)bad(name+'設定不完整');if(!day(s.starts)||!day(s.ends))bad(name+'請設定刊登起訖日期');if(s.ends<s.starts)bad(name+'的結束日期不能早於開始日期');return {src:image(s.src),position:place(s.position),fit:s.fit,text:s.text,link:validateLink(s.link),caption:s.caption,starts:s.starts,ends:s.ends};});
- return {logo:image(value.logo===undefined?'/964161_0.jpg':value.logo),image:image(value.image),imagePosition:value.imagePosition,overlay:value.overlay,background:color(value.background),backgroundImage:image(value.backgroundImage),sectionBackground:color(value.sectionBackground),media,imageLink:validateLink(value.imageLink),slideInterval,slides,texts,social:validateSocial(value.social)};
+ const slides=slideList.map((s,i)=>{const name='第 '+(i+2)+' 張主照片';if(!s||!s.src||typeof s.text!=='boolean'||!['cover','contain'].includes(s.fit)||typeof s.caption!=='string'||s.caption.length>200)bad(name+'設定不完整');if(!day(s.starts)||!day(s.ends))bad(name+'請設定刊登起訖日期');if(s.ends<s.starts)bad(name+'的結束日期不能早於開始日期');return {src:image(s.src),position:place(s.position),fit:s.fit,text:s.text,link:validateLink(s.link),caption:s.caption,starts:s.starts,ends:s.ends,mobile:image(s.mobile??'')};});
+ return {logo:image(value.logo===undefined?'/964161_0.jpg':value.logo),image:image(value.image),imageMobile:image(value.imageMobile??''),imagePosition:value.imagePosition,overlay:value.overlay,background:color(value.background),backgroundImage:image(value.backgroundImage),sectionBackground:color(value.sectionBackground),media,imageLink:validateLink(value.imageLink),slideInterval,slides,texts,social:validateSocial(value.social)};
 }
 export function applyHomepage(config,root=document){
  const c=validateHomepage(config),body=root.querySelector('body'),hero=root.querySelector('#home');

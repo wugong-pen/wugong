@@ -7,7 +7,7 @@ export async function init({api,node,message}){
  document.getElementById('heading').textContent='首頁編輯';
  const view=document.getElementById('manage-view');
  message('正在讀取首頁設定…');
- const initial=await api('/api/admin/homepage');initial.config.media??=[];initial.config.imageLink??='';initial.config.slideInterval??=5;initial.config.slides??=[];initial.config.logo??=defaults().logo;let saved=structuredClone(initial.config),draft=structuredClone(saved),version=initial.version,dirty=false,busy=false;
+ const initial=await api('/api/admin/homepage');initial.config.media??=[];initial.config.imageLink??='';initial.config.imageMobile??='';initial.config.slideInterval??=5;initial.config.slides??=[];initial.config.logo??=defaults().logo;let saved=structuredClone(initial.config),draft=structuredClone(saved),version=initial.version,dirty=false,busy=false;
  const mediaStyle=node('link');mediaStyle.rel='stylesheet';mediaStyle.href='/homepage-media.css';document.head.append(mediaStyle);
  const intro=node('p','先修改並預覽，按「儲存首頁」後才會套用到目前網站。字體大小為電腦版上限，大字在手機上會自動縮小。');view.append(intro);
  const actions=node('div');actions.className='form-actions home-actions';const status=node('span','尚無修改');status.setAttribute('role','status');
@@ -29,17 +29,17 @@ export async function init({api,node,message}){
  function field(parent,label,value,type,onchange,options={}){const wrap=node('div'),id='home-'+crypto.randomUUID(),l=node('label',label);l.htmlFor=id;const input=node(type==='textarea'?'textarea':type==='select'?'select':'input');input.id=id;if(type==='select'){for(const [v,label] of options.choices){const o=node('option',label);o.value=v;input.append(o);}}else if(type!=='textarea')input.type=type;
  if(type!=='file')input.value=value;for(const key of ['min','max','maxLength','accept'])if(options[key]!==undefined)input[key]=options[key];if(type==='number')input.required=true;
  input.addEventListener('input',()=>{onchange(type==='number'?Number(input.value):input.value);changed();});wrap.append(l,input);parent.append(wrap);return input;}
- function photo(parent,key,label){
-  const box=node('fieldset');box.append(node('legend',label));const img=node('img');img.className='home-photo';img.alt=label;img.hidden=!draft[key];if(draft[key])img.src=draft[key];box.append(img);
+ function photo(parent,key,label,target=draft){
+  const box=node('fieldset');box.append(node('legend',label));const img=node('img');img.className='home-photo';img.alt=label;img.hidden=!target[key];if(target[key])img.src=target[key];box.append(img);
   const input=field(box,'上傳 JPG、PNG 或 WebP（原始照片最多 20 MB，自動縮圖）','','file',()=>{}, {accept:'image/jpeg,image/png,image/webp'});
   input.addEventListener('change',async()=>{const file=input.files[0];if(!file||busy)return;busy=true;update();try{
    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('請選擇 20 MB 以內的 JPG、PNG 或 WebP 照片');
    const bitmap=await createImageBitmap(file),scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();let blob;
    for(const quality of [.9,.75,.6,.45]){blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));if(blob&&blob.size<=1048576)break;}
    if(!blob||blob.size>1048576)throw Error('縮圖後仍太大，請換較小的照片');
-   const r=await fetch('/api/admin/images',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob}),d=await r.json();if(!r.ok)throw Error(d.error||'照片上傳失敗');draft[key]=d.url;img.src=d.url;img.hidden=false;changed();message('照片已上傳供預覽，請儲存首頁以套用。');
+   const r=await fetch('/api/admin/images',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob}),d=await r.json();if(!r.ok)throw Error(d.error||'照片上傳失敗');target[key]=d.url;img.src=d.url;img.hidden=false;changed();message('照片已上傳供預覽，請儲存首頁以套用。');
   }catch(e){message(e.message);}finally{busy=false;input.value='';update();}});
-  box.append(button('移除'+label,()=>{draft[key]='';img.hidden=true;img.removeAttribute('src');changed();}));parent.append(box);
+  box.append(button('移除'+label,()=>{target[key]='';img.hidden=true;img.removeAttribute('src');changed();}));parent.append(box);
  }
  function render(){form.replaceChildren();form.append(node('h2','照片與背景'));photo(form,'logo','左上角圓形品牌照片');form.append(node('p','品牌照片會顯示在 WUGONG 旁邊，建議使用正方形照片，主體置中；電腦和手機皆以圓形顯示。'));renderSlidesEditor({parent:form,draft,node,field,button,changed,run,message,photo});photo(form,'backgroundImage','頁面背景照片');const grid=node('div');grid.className='form-grid';form.append(grid);
   field(grid,'頁面背景顏色',draft.background,'color',v=>draft.background=v);field(grid,'工藝介紹區背景',draft.sectionBackground,'color',v=>draft.sectionBackground=v);
