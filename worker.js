@@ -102,6 +102,17 @@ function contextMenuGuard() {
     if(target instanceof Element&&target.closest('input,textarea,select,[contenteditable="true"]'))return;
     event.preventDefault();
   });
+  // Storefront text cannot be selected or copied. Member and payment pages stay
+  // copyable so customers can copy order numbers, coupon codes and bank details.
+  if(/^\/(?:member|payment-return)(?:[./]|$)/i.test(location.pathname))return;
+  const editable='input,textarea,select,[contenteditable="true"]';
+  const style=document.createElement('style');
+  style.textContent='html,body,body *{-webkit-user-select:none;user-select:none}body :is(input,textarea,select),body [contenteditable="true"],body [contenteditable="true"] *{-webkit-user-select:text;user-select:text}';
+  (document.head||document.documentElement).append(style);
+  for(const type of ['selectstart','copy','cut'])document.addEventListener(type,event=>{
+    const node=event.target,target=node instanceof Element?node:node?.parentElement;
+    if(!target?.closest(editable))event.preventDefault();
+  });
 }
 
 function idleClient() {
