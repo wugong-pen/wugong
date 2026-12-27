@@ -1,17 +1,18 @@
 import {setupStore,restoreStore,syncStore,storeToken,setStoreAmount,manualStore,validateManualStore} from './checkout-store.js?v=20261225-coupons';
 import {loadItemTranslations,registerTranslation,translateText} from './i18n.js';
 import {countryOptions} from './countries.js';
+import {priceNodes} from './sale-view.js';
 const $=id=>document.getElementById(id);
 let member=null,busy=false,expectedTotal=null,pendingOrder=null,pendingPayment=null;
 let couponCode='',expectedFirstGift='',shippingReady=false,quoteSequence=0;
 const checkoutPhone=()=>manualStore()?.phone??$('phone').value;
-function applyQuote(d){$('physicalCardDiscount').textContent='−NT$'+(d.memberCardDiscount||0).toLocaleString();$('physicalCardNotice').textContent=d.memberCard?.qualifies?'本筆符合吾鋼會員卡資格，卡片將隨商品寄出（本筆不適用會員卡折扣）。':d.memberCard?.couponOverrides?'系統已選擇折抵更多的優惠券，不另套用會員卡折扣。':d.memberCard?.cardOverrides?'系統已選擇會員卡優惠，未使用金額折價券。':'';expectedFirstGift=d.firstGiftKey;setStoreAmount(d.total-(d.shippingFee||0));shippingReady=d.shippingReady===true;expectedTotal=shippingReady?d.total:null;$('subtotal').textContent='NT$'+d.subtotal.toLocaleString();$('total').textContent=shippingReady?'NT$'+d.total.toLocaleString():'待確認運費';$('shippingSummary').textContent=shippingReady?'運費：NT$'+d.shippingFee.toLocaleString()+(d.firstShippingDiscount?'（首購免運券已折抵 NT$'+d.firstShippingDiscount.toLocaleString()+'）':''):d.shippingMessage;showFirstGift(d.firstGift,d.firstGiftReason);showFirstShipping(d);}
+function applyQuote(d){$('physicalCardDiscount').textContent='−NT$'+(d.memberCardDiscount||0).toLocaleString();$('physicalCardNotice').textContent=d.memberCard?.qualifies?'本筆符合吾鋼會員卡資格，卡片將隨商品寄出（本筆不適用會員卡折扣）。':'';showRecommendation(d);expectedFirstGift=d.firstGiftKey;setStoreAmount(d.total-(d.shippingFee||0));shippingReady=d.shippingReady===true;expectedTotal=shippingReady?d.total:null;$('subtotal').textContent='NT$'+d.subtotal.toLocaleString();$('total').textContent=shippingReady?'NT$'+d.total.toLocaleString():'待確認運費';$('shippingSummary').textContent=shippingReady?'運費：NT$'+d.shippingFee.toLocaleString()+(d.firstShippingDiscount?'（首購免運券已折抵 NT$'+d.firstShippingDiscount.toLocaleString()+'）':''):d.shippingMessage;showFirstGift(d.firstGift,d.firstGiftReason);showFirstShipping(d);}
 const requestKey=crypto.randomUUID();
 const message=$('checkoutMessage');
 function show(value){message.textContent=value;}
 function cart(){try{return JSON.parse(localStorage.getItem('wugongCart'))||[];}catch{return[];}}
 function render(){const items=cart();void loadItemTranslations(items);$('orderItems').replaceChildren();if(!items.length){show('購物車目前沒有商品。');return;}
-  let total=0;for(const item of items){const row=document.createElement('div');row.className='order-item';const image=document.createElement('img');image.alt='';if(/^(?:\/media\/[a-f0-9]{64}|\/?[\w.-]+\.(?:jpe?g|png|webp))$/i.test(item.image||''))image.src=item.image;const label=document.createElement('div');label.textContent=`${item.product}${item.nib?' · '+item.nib:''} × ${item.quantity}`;const cost=document.createElement('div');const value=Number(item.price)*Number(item.quantity);cost.textContent=`NT$${value.toLocaleString()}`;total+=value;row.append(image,label,cost);$('orderItems').append(row);}$('subtotal').textContent=$('total').textContent=`NT$${total.toLocaleString()}`;
+  let total=0;for(const item of items){const row=document.createElement('div');row.className='order-item';const image=document.createElement('img');image.alt='';if(/^(?:\/media\/[a-f0-9]{64}|\/?[\w.-]+\.(?:jpe?g|png|webp))$/i.test(item.image||''))image.src=item.image;const label=document.createElement('div');label.textContent=`${item.product}${item.nib?' · '+item.nib:''} × ${item.quantity}`;const cost=document.createElement('div');const value=Number(item.price)*Number(item.quantity);const original=Number(item.originalPrice)*Number(item.quantity);if(original>value)cost.append(...priceNodes({price:value,sale:{original}}));else cost.textContent=`NT$${value.toLocaleString()}`;total+=value;row.append(image,label,cost);$('orderItems').append(row);}$('subtotal').textContent=$('total').textContent=`NT$${total.toLocaleString()}`;
 }
 
 const couponPanel=document.createElement('section');
@@ -23,8 +24,17 @@ async function loadCoupons(){
  // The menu always exists; it stays blank when nothing can be redeemed or the list is unavailable.
  const select=$('checkoutCoupon'),kept=select.value;let coupons=[];
  try{const r=await fetch('/api/checkout/coupons',{cache:'no-store'}),d=await r.json();if(r.ok&&d.success)coupons=d.coupons;}catch{}
- select.replaceChildren(new Option('',''),...coupons.map(c=>new Option(couponText(c),c.code)));
+ select.replaceChildren(new Option('',''),...coupons.map(c=>{const option=new Option(couponText(c),c.code);option.dataset.label=option.textContent;return option;}));
  select.value=coupons.some(c=>c.code===kept)?kept:'';
+}
+// Marks the choice that costs least for this cart. The member still decides; the blank choice uses the membership card.
+function showRecommendation(d){
+ const card='吾鋼會員卡折扣';
+ for(const option of $('checkoutCoupon').options){
+  const label=option.value?option.dataset.label:d.memberCard?.available>0?card:'';
+  const advised=d.recommended&&d.recommended===(option.value||'CARD'),text=advised?label+'（建議）':label;
+  if(advised)registerTranslation(text,translateText(label)+' (Recommended)');option.textContent=text;
+ }
 }
 // Brand limits follow the discount, for example "SALE｜折抵 10%｜限 吾鋼 WUGONG、藏娥".
 function couponText(c){

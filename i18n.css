@@ -52,3 +52,13 @@ button, input, select, textarea { max-width: 100%; }
   .home-page .language-switch button { font-size: 13px; }
   .search-form > * { max-width: 100%; min-width: 0; }
 }
+
+/* Limited-time offers: the regular price is crossed out beside a larger price in another colour. */
+.sale-original { color: #a9a196; font-size: 0.85em; text-decoration: line-through; text-decoration-thickness: 2px; }
+.sale-price { color: #ff8a6b; font-size: 1.15em; font-weight: 700; white-space: nowrap; }
+.sale-event { margin: 14px 0 6px; padding: 8px 12px; border-left: 3px solid #ff8a6b; background: #2a1d18; }
+.sale-event strong, .sale-event span { display: block; }
+.sale-event strong { color: #ffc2ae; }
+.sale-event span { margin-top: 2px; color: #d8cfc2; font-size: 0.85em; }
+.store-price p { margin: 8px 0; }
+.sale-event + p, .sale-event + #product-price { margin-top: 8px; }

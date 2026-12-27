@@ -11,7 +11,7 @@ import {firstShippingDetails,firstShippingStatements,firstGiftQuote,firstGiftDet
 import {readHomepage,manageHomepage,retireHomepageCollections} from './homepage-store.js';
 import {publicHomepage} from './homepage-config.js';
 import {publicContent,manageContent} from './content-store.js';
-import {discountQuote,memberSelectableCoupons,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
+import {recommendedBenefit,discountQuote,memberSelectableCoupons,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
 import {expireReservations,checkStock,reserveStatements} from './inventory.js';
 import {bankConfig,methods,start,confirm,reconcilePayments} from './payments.js';
 import {quote,paymentForm,notify,sandbox,reconcileEcpay,queryEcpay} from './ecpay.js';
@@ -522,7 +522,7 @@ async function api(request,env,url,ctx) {
     if(!result.meta.changes)fail(409,'匯款期限已過或尚未取得匯款資料');
     return json({success:true,message:'已收到回報，待人工核對；回報不代表付款完成'});
   }
-  if(path==='/api/checkout/quote'&&method==='POST'){const m=await session(request,env);sandbox(env);await expireReservations(env);const d=await body(request),q=await memberCardQuote(env,await discountQuote(env,await catalogQuote(env,d.items),d.coupon,m.id),m.id);await checkStock(env,q.items);if(d.country&&!COUNTRY_CODES.includes(d.country))fail(400,'請選擇收件國家');if(d.country&&d.country!=='TW'&&q.coupon?.gift_kind==='ink'&&q.coupon?.kind==='gift')fail(400,'墨水贈品僅寄送台灣');const {gift:firstGift,reason:firstGiftReason}=await firstGiftDetails(env,q,m.id,d.country,d.firstCoupon,d.phone),firstShipping=await firstShippingDetails(env,q.items,m.id,d.country,d.phone);await shippingQuote(env,q,d.country,false,firstShipping.offer);return json({success:true,...q,firstShippingReason:firstShipping.offer&&q.shippingReady&&!q.firstShippingDiscount?'free':firstShipping.reason,firstGift,firstGiftReason,firstGiftKey:firstGiftKey(firstGift),giftNotice,coupon:q.coupon?.code||null});}
+  if(path==='/api/checkout/quote'&&method==='POST'){const m=await session(request,env);sandbox(env);await expireReservations(env);const d=await body(request),q=await memberCardQuote(env,await discountQuote(env,await catalogQuote(env,d.items),d.coupon,m.id),m.id);await checkStock(env,q.items);if(d.country&&!COUNTRY_CODES.includes(d.country))fail(400,'請選擇收件國家');if(d.country&&d.country!=='TW'&&q.coupon?.gift_kind==='ink'&&q.coupon?.kind==='gift')fail(400,'墨水贈品僅寄送台灣');const {gift:firstGift,reason:firstGiftReason}=await firstGiftDetails(env,q,m.id,d.country,d.firstCoupon,d.phone),firstShipping=await firstShippingDetails(env,q.items,m.id,d.country,d.phone);await shippingQuote(env,q,d.country,false,firstShipping.offer);const recommended=await recommendedBenefit(env,q,m.id);return json({success:true,...q,recommended,firstShippingReason:firstShipping.offer&&q.shippingReady&&!q.firstShippingDiscount?'free':firstShipping.reason,firstGift,firstGiftReason,firstGiftKey:firstGiftKey(firstGift),giftNotice,coupon:q.coupon?.code||null});}
   if(path==='/api/payments/ecpay/start'&&method==='POST'){
     const m=await session(request,env);sandbox(env);const data=await body(request);
     const order=await env.DB.prepare('SELECT o.* FROM orders o JOIN member_orders mo ON mo.order_number=o.order_number WHERE o.order_number=? AND mo.member_id=?').bind(text(data.orderNumber,60,'訂單編號'),m.id).first();
@@ -555,6 +555,7 @@ async function api(request,env,url,ctx) {
     const firstGift=await firstGiftQuote(env,q,m.id,c.country,order.firstCoupon,phone);if(firstGift?.kind==='ink'&&c.country!=='TW')fail(400,'墨水贈品僅寄送台灣');
     if(order.expectedFirstGift!==undefined&&order.expectedFirstGift!==firstGiftKey(firstGift))fail(409,'首購贈品已變更，請重新確認結帳內容');
     const shipping=store?store.brand+' 超商取貨（已付款後寄出／門市不收款）':manual?manualBrand+' 超商取貨（高額訂單／請聯絡買家確認門市／管理員人工寄出／門市不收款）':c.country==='TW'?(total-q.shippingFee>20000?'郵局包裹':'宅配'):'海外郵寄／快遞',payment=text(order.payment,30,'付款方式'),note=text(order.note??'',1000,'備註',false);
+    const saleNote=(items.some(i=>i.originalPrice)?'\n限時優惠：'+items.filter(i=>i.originalPrice).map(i=>i.product+'／'+i.nib+'「'+i.promotion+'」原價 NT$'+i.originalPrice+' → 優惠價 NT$'+i.price).join('；'):'');
     if(methods(env,c.country)[payment]!==true)fail(400,'此付款方式尚未設定或不適用收件國家');
     if(payment==='ecpay_twqr'&&(total<6||total>49999))fail(400,'TWQR 單筆限 NT$6～49,999，請改用其他付款方式');
     if(order.expectedTotal!==total)fail(409,'商品金額或運費已更新，請重新整理後確認');
@@ -573,8 +574,8 @@ async function api(request,env,url,ctx) {
       number=prefix+String(sequence).padStart(3,'0');
       try{await env.DB.batch([
       ...catalogGuards(env,items),
-      env.DB.prepare('INSERT INTO orders(order_number,customer_name,phone,email,address,shipping,payment,note,items,total,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(number,name,phone,m.email,address,shipping,payment,note+'\n吾鋼會員卡折抵：NT$'+q.memberCardDiscount+(q.memberCard.qualifies?'\n符合吾鋼會員卡發卡資格（須隨貨寄出）':'')+'\n配送運費：NT$'+q.shippingFee+(q.firstShippingDiscount?'（旅鼠宅工坊首購免運券折抵 NT$'+q.firstShippingDiscount+'）':'')+(q.gift?'\n優惠券贈品：'+q.gift:'')+(firstGift?'\n首購贈品'+(firstGift.code?'（'+firstGift.code+'）':'')+'：'+firstGift.description+'\n'+giftNotice:''),JSON.stringify(items),total,'pending',createdAt),
-      notificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,country:c.country,items,total,payment,shipping,address,note:note+(q.memberCard.qualifies?"\n本單符合吾鋼會員卡資格，請於後台登錄實體卡號並隨貨寄出。":"")+(q.memberCardDiscount?"\n會員卡折抵 NT$"+q.memberCardDiscount:"")+(q.firstShippingDiscount?"\n旅鼠宅工坊首購免運券折抵運費 NT$"+q.firstShippingDiscount:"")}),
+      env.DB.prepare('INSERT INTO orders(order_number,customer_name,phone,email,address,shipping,payment,note,items,total,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(number,name,phone,m.email,address,shipping,payment,note+saleNote+'\n吾鋼會員卡折抵：NT$'+q.memberCardDiscount+(q.memberCard.qualifies?'\n符合吾鋼會員卡發卡資格（須隨貨寄出）':'')+'\n配送運費：NT$'+q.shippingFee+(q.firstShippingDiscount?'（旅鼠宅工坊首購免運券折抵 NT$'+q.firstShippingDiscount+'）':'')+(q.gift?'\n優惠券贈品：'+q.gift:'')+(firstGift?'\n首購贈品'+(firstGift.code?'（'+firstGift.code+'）':'')+'：'+firstGift.description+'\n'+giftNotice:''),JSON.stringify(items),total,'pending',createdAt),
+      notificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,country:c.country,items,total,payment,shipping,address,note:note+saleNote+(q.memberCard.qualifies?"\n本單符合吾鋼會員卡資格，請於後台登錄實體卡號並隨貨寄出。":"")+(q.memberCardDiscount?"\n會員卡折抵 NT$"+q.memberCardDiscount:"")+(q.firstShippingDiscount?"\n旅鼠宅工坊首購免運券折抵運費 NT$"+q.firstShippingDiscount:"")}),
       buyerNotificationStatement(env,{order_number:number,created_at:createdAt,email:m.email,items,total,payment,bank,dueAt,shipping,address},'confirmed'),
       env.DB.prepare('INSERT INTO member_orders(order_number,member_id,shipping_country,request_key) VALUES (?,?,?,?)').bind(number,m.id,c.country,key),
       ...memberCardOrderStatements(env,q,m.id,number),...storeStatements(env,store,m,number),...shippingStatements(env,q,number),...reserveStatements(env,number,items,payment),

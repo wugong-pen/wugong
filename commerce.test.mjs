@@ -521,10 +521,10 @@ test('physical card verification, best monetary discount, gift compatibility, br
  assert.equal((await call('/api/admin/physical-card','POST',{memberId:'customer',cardNumber:'WG-0001'})).status,200);
  assert.equal((await quote()).memberCardDiscount,600);
  assert.equal((await quote()).total,17400);
- assert.equal((await quote(400,{scope:'all'})).memberCard.cardOverrides,true);
+ assert.equal((await quote(400,{scope:'all'})).memberCardDiscount,0);assert.equal((await quote(400,{scope:'all'})).discount,400);
  assert.equal((await quote(1000,{scope:'all'})).memberCardDiscount,0);
  assert.equal((await quote(1000,{scope:'all'})).total,17000);
- assert.equal((await quote(0,{kind:'gift',scope:'all'})).memberCardDiscount,600);
+ assert.equal((await quote(0,{kind:'gift',scope:'all'})).memberCardDiscount,0);assert.equal((await quote(0,null,items.map(i=>({...i,originalPrice:i.price+1})))).memberCardDiscount,0);
  const q=await quote(0,null,[items[0]],'owner');
  assert.equal(q.memberCard.qualifies,true);assert.equal(q.memberCardDiscount,0);
  assert.equal((await quote(1,{scope:'all'},[items[0]],'owner')).memberCard.qualifies,false);
@@ -686,4 +686,46 @@ test('the shipping offer is limited to one member and one phone, and tampered to
  q=await quote([m],'TW',{phone:'0987654321'});assert.equal(q.shippingFee,0);
  // Two orders in flight for the same member: only one row can hold the offer.
  assert.throws(()=>sql.exec("INSERT INTO first_shipping_claims VALUES ('owner','X','+886900000001',60)"),/UNIQUE/);sql.close();
+});
+test('limited-time offers price every variant only inside their Taiwan dates, at listing, quote and order',async()=>{
+ const {sql,call,w,m,price,quote,order}=offerShop();price('product-egypt',2200);
+ const taiwan=offset=>new Date(Date.now()+8*3600000+offset*86400000).toISOString().slice(0,10);
+ const admin=async()=>(await call('/api/admin/products?q=product-egypt')).data.products.find(p=>p.sku==='product-egypt');
+ const save=async sale=>call('/api/admin/product','POST',{...await admin(),category_id:'mellowisle-pens',sale});
+ const offer={name:'聖誕優惠驚喜',english:'Christmas Surprise',kind:'percent',value:80,starts:taiwan(0),ends:taiwan(4)};
+ for(const bad of [{name:''},{kind:'other'},{value:0},{value:100},{value:8.5},{starts:'2026-02-30'},{ends:taiwan(-1)},{starts:taiwan(2),ends:taiwan(1)},{kind:'amount',value:2200}])assert.equal((await save({...offer,...bad})).status,400,JSON.stringify(bad));
+ assert.equal((await save(offer)).status,200);
+ let p=(await call('/api/catalog?sku=product-egypt','GET',undefined,'')).data.products[0];assert.equal(p.price,1760);assert.deepEqual(p.sale,{original:2200,name:offer.name,english:offer.english,starts:offer.starts,ends:offer.ends});
+ let a=await admin();assert.equal(a.price,2200);assert.equal(a.sale.state,'running');assert.equal(a.sale.value,80);
+ assert.equal((await call('/api/catalog?sku=product-fuji','GET',undefined,'')).data.products[0].sale,undefined);
+ let q=await quote([m,w]);assert.equal(q.subtotal,2060);assert.equal(q.items[0].originalPrice,2200);
+ const made=await order([m]);assert.equal(made.status,200,JSON.stringify(made.data));
+ const row=sql.prepare('SELECT total,items,note FROM orders WHERE order_number=?').get(made.data.orderNumber);assert.equal(row.total,1760);assert.match(row.note,/聖誕優惠驚喜.*原價 NT\$2200 → 優惠價 NT\$1760/);
+ // The offer ends while a buyer is on the checkout page: the old total is refused and the regular price returns.
+ sql.exec("UPDATE product_sales SET ends_at='2020-01-02T16:00:00.000Z',starts_at='2020-01-01T16:00:00.000Z'");
+ const late=await call('/api/order','POST',{items:[m],customer:{name:'顧客',phone:'0912345678',address:'地址',country:'TW'},payment:'bank',expectedTotal:1760},'member',{'Idempotency-Key':'late-offer-order-0001'});assert.equal(late.status,409);
+ assert.equal((await quote([m])).subtotal,2200);assert.equal((await admin()).sale.state,'ended');assert.deepEqual([(await admin()).sale.starts,(await admin()).sale.ends],['2020-01-02','2020-01-02']);
+ assert.equal((await save((await admin()).sale)).status,200);
+ // Planned offers stay hidden until they begin; a fixed amount and removal both work.
+ assert.equal((await save({...offer,kind:'amount',value:300,starts:taiwan(1)})).status,200);assert.equal((await quote([m])).subtotal,2200);
+ assert.equal((await save({...offer,kind:'amount',value:300})).status,200);assert.equal((await quote([m])).subtotal,1900);
+ const {sale:_,...untouched}=await admin();assert.equal((await call('/api/admin/product','POST',{...untouched,category_id:'mellowisle-pens'})).status,200);assert.equal((await quote([m])).subtotal,1900);
+ assert.equal((await save(null)).status,200);assert.equal((await quote([m])).subtotal,2200);sql.close();
+});
+test('sale items take no coupon or card while other items still do, and the cheapest choice is only suggested',async()=>{
+ const {sql,call,w,c,m,price,quote,order}=offerShop();price('product-fuji',2000);price('product-huangshan',1000);price('product-egypt',500);
+ await quote([c]);const family=sql.prepare("SELECT family FROM products WHERE sku='product-fuji'").get().family;
+ sql.prepare("INSERT INTO product_sales VALUES (?,'限時','','percent',80,'2020-01-01','2099-01-01',1)").run(family);
+ const coupon=sql.prepare("INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active) VALUES (?,?,?,?,10000000,'all','','2020-01-01','2099-01-01',10,1)");
+ coupon.run('HALF','percent',50,0);coupon.run('OFF30','fixed',30,0);
+ assert.equal((await call('/api/checkout/quote','POST',{items:[w],country:'TW',coupon:'HALF'},'member')).status,409);
+ let q=await quote([w,c],'TW',{coupon:'HALF'});assert.equal(q.discount,500);assert.equal(q.subtotal,2600);assert.equal(q.firstGift.kind,'ink');
+ sql.exec("INSERT INTO physical_member_cards VALUES ('customer','WG-9','active',NULL,'now')");
+ q=await quote([w,c]);assert.equal(q.memberCardDiscount,100);assert.equal(q.coupon,null);assert.equal(q.recommended,'HALF');
+ q=await quote([w,c],'TW',{coupon:'OFF30'});assert.equal(q.discount,30);assert.equal(q.memberCardDiscount,0);assert.equal(q.recommended,'HALF');
+ q=await quote([w,c,m],'TW',{coupon:'HALF'});assert.equal(q.discount,750);assert.equal(q.firstShippingDiscount,60);assert.equal(q.total,2350);
+ const made=await order([w,c,m],'TW',{coupon:'HALF'});assert.equal(made.status,200,JSON.stringify(made.data));
+ sql.exec("UPDATE promotions SET active=0 WHERE code='HALF'");q=await quote([w,c]);assert.equal(q.recommended,'CARD');assert.equal((await quote([w])).recommended,null);
+ // A small saving that loses free Taiwan delivery is not suggested.
+ sql.exec("UPDATE physical_member_cards SET state='pending'; DELETE FROM product_sales");price('product-fuji',3010);assert.equal((await quote([w])).recommended,null);sql.close();
 });

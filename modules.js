@@ -13,7 +13,10 @@ export function youtube(value){return value?youtubeId(value):'';}
 const brandPrefix='brands:';
 const couponBrands=c=>c.scope==='category'&&c.target.startsWith(brandPrefix)?c.target.slice(brandPrefix.length).split(','):null;
 const brandRows=async env=>(await env.DB.prepare('SELECT id,name FROM categories WHERE parent IS NULL ORDER BY CASE id WHEN \'wugong\' THEN 0 WHEN \'change\' THEN 1 WHEN \'mellowisle\' THEN 2 ELSE 3 END,id').all()).results;
-const couponItem=(c,i)=>c.target===birthdayTarget?birthdayEligible(i):couponBrands(c)?couponBrands(c).some(b=>i.categoryIds?.includes(b)):c.scope==='all'||(c.scope==='family'?i.family===c.target:(i.category===c.target||i.categoryIds?.includes(c.target)));
+// Limited-time offer items take no coupon or membership-card discount; the first-purchase offers are separate.
+const onSale=i=>!!i.originalPrice;
+const couponItem=(c,i)=>!onSale(i)&&couponMatch(c,i);
+const couponMatch=(c,i)=>c.target===birthdayTarget?birthdayEligible(i):couponBrands(c)?couponBrands(c).some(b=>i.categoryIds?.includes(b)):c.scope==='all'||(c.scope==='family'?i.family===c.target:(i.category===c.target||i.categoryIds?.includes(c.target)));
 export async function discountQuote(env,q,code,member){
  q.subtotal=q.total;q.discount=0;q.coupon=null;if(!code)return q;
  code=text(code,40).toUpperCase();await firstSchema(env);if(await env.DB.prepare('SELECT 1 FROM first_purchase_codes WHERE code=?').bind(code).first())fail(400,'這是首購券，請填入首購券代碼欄位');const c=await env.DB.prepare('SELECT * FROM promotions WHERE code=?').bind(code).first(),now=new Date().toISOString();
@@ -22,7 +25,7 @@ export async function discountQuote(env,q,code,member){
  if(await env.DB.prepare('SELECT 1 FROM promotion_claims WHERE code=? AND member_id=?').bind(code,member).first())fail(409,'此優惠券已使用或有未完成訂單保留中');
  const count=await env.DB.prepare('SELECT count(*) AS n FROM promotion_claims WHERE code=?').bind(code).first();if(count.n>=c.quota)fail(409,'優惠券名額已用完');
  const eligible=q.items.filter(i=>couponItem(c,i)).reduce((sum,i)=>sum+i.price*i.quantity,0);
- if(!eligible&&couponBrands(c)){const names=(await brandRows(env)).filter(b=>couponBrands(c).includes(b.id)).map(b=>b.name);fail(409,'此優惠券僅限以下品牌商品使用：'+names.join('、'));}
+ if(!eligible&&couponBrands(c)&&!q.items.some(i=>couponMatch(c,i))){const names=(await brandRows(env)).filter(b=>couponBrands(c).includes(b.id)).map(b=>b.name);fail(409,'此優惠券僅限以下品牌商品使用：'+names.join('、'));}
  if(!eligible||eligible<c.minimum)fail(409,'適用商品金額未達優惠券最低消費');
  q.discount=c.kind==='gift'?0:Math.min(c.maximum,eligible,c.kind==='fixed'?c.amount:Math.floor(eligible*c.amount/100));
  q.gift=c.kind==='gift'?c.gift_text:'';
@@ -36,6 +39,24 @@ export async function memberSelectableCoupons(env,member){
  const general=(await env.DB.prepare('SELECT c.code,c.kind,c.amount,c.minimum,c.gift_text,c.scope,c.target FROM promotions c WHERE c.active=1 AND c.starts<=? AND c.ends>? AND c.target!=? AND (SELECT count(*) FROM promotion_claims r WHERE r.code=c.code)<c.quota AND NOT EXISTS(SELECT 1 FROM promotion_claims r WHERE r.code=c.code AND r.member_id=?) ORDER BY c.ends,c.code LIMIT 100').bind(now,now,birthdayTarget,member).all()).results;
  const brands=await brandRows(env);
  return [...birthday,...general.map(({scope,target,...c})=>{const ids=couponBrands({scope,target})||(scope==='category'?[target]:[]);return {...c,brands:brands.filter(b=>ids.includes(b.id)).map(b=>b.name)};})];
+}
+const couponValue=(c,items)=>{
+ const eligible=items.filter(i=>couponItem(c,i)).reduce((n,i)=>n+i.price*i.quantity,0);if(!eligible||eligible<c.minimum)return null;
+ return c.kind==='gift'?0:Math.min(c.maximum,eligible,c.kind==='fixed'?c.amount:Math.floor(eligible*c.amount/100));
+};
+// Which single choice costs this member least, shipping included: a coupon code, 'CARD', or null. Only a hint; nothing is applied.
+export async function recommendedBenefit(env,q,member){
+ const birthday=(await memberBirthdayCoupons(env,member)).filter(c=>c.state==='available').map(c=>c.code),codes=[...birthday,...(await memberSelectableCoupons(env,member)).map(c=>c.code).filter(c=>!birthday.includes(c))];
+ const goods=q.items.reduce((n,i)=>n+i.price*i.quantity,0),taiwan=q.shippingCountry==='TW',waived=taiwan&&q.firstShippingDiscount>0;
+ const cost=d=>goods-d+(taiwan&&!waived&&goods-d<q.shippingFreeOver?q.shippingBaseFee||0:0);
+ let best=null,lowest=cost(0),gift=null;
+ if(q.memberCard.available>0&&cost(q.memberCard.available)<lowest){best='CARD';lowest=cost(q.memberCard.available);}
+ for(const code of codes){
+  const c=await env.DB.prepare('SELECT * FROM promotions WHERE code=?').bind(code).first(),value=c&&couponValue(c,q.items);if(value===null||value===undefined||!c)continue;
+  if(c.kind==='gift'){if(!(c.gift_kind==='ink'&&q.shippingCountry&&!taiwan))gift??=code;}
+  else if(value>0&&goods-value>=1&&cost(value)<lowest){best=code;lowest=cost(value);}
+ }
+ return best||gift;
 }
 export function couponStatements(env,q,member,order){if(!q.coupon)return [];const c=q.coupon,now=new Date().toISOString();return [
  env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM promotions WHERE code=? AND version=? AND active=1 AND starts<=? AND ends>?) AND (SELECT count(*) FROM promotion_claims WHERE code=?)<? AND NOT EXISTS(SELECT 1 FROM promotion_claims WHERE code=? AND member_id=?) THEN 1 ELSE 0 END').bind(c.code,c.version,now,now,c.code,c.quota,c.code,member),
@@ -131,6 +152,7 @@ export function cardRegistrationStatement(env,id,number){
 }
 export function cardEligibleItem(i){return i.categoryIds?.includes('wugong')||i.categoryIds?.includes('change');}
 export function cardDiscountRate(i){
+ if(onSale(i))return 0;
  if(i.categoryIds?.includes('mellowisle'))return 0;
  if(i.categoryIds?.includes('change'))return 10;
  if(i.categoryIds?.includes('wugong'))return i.category==='pen'?5:i.category==='ink'?10:0;
@@ -167,18 +189,16 @@ export async function savePhysicalCard(env,admin,d){
 }
 export async function memberCardQuote(env,q,member){
  const card=await readMemberCard(env,member),eligible=q.items.filter(cardEligibleItem),gross=eligible.reduce((n,i)=>n+i.price*i.quantity,0);
- // Preserve coupons when the automatic card discount is at least as large. Gift coupons remain compatible.
+ // One benefit per order: a coupon the member picked replaces the membership-card discount, gift coupons included.
  const possible=card?.state==='active'?Math.floor(q.items.reduce((n,i)=>n+i.price*i.quantity*cardDiscountRate(i),0)/100):0;
- const cardOverrides=possible>0&&q.discount>0&&possible>=q.discount;
- if(cardOverrides){q.total+=q.discount;q.discount=0;q.coupon=null;}
- const rateDiscount=q.discount>possible?0:possible;
+ const rateDiscount=q.coupon?0:possible;
  // Allocate coupon discounts proportionally within the coupon's eligible lines only.
  const c=q.coupon,scope=c?q.items.filter(i=>couponItem(c,i)):[];
  const scoped=scope.reduce((n,i)=>n+i.price*i.quantity,0),scopedMember=scope.filter(cardEligibleItem).reduce((n,i)=>n+i.price*i.quantity,0);
  const couponEligibleDiscount=scoped?Math.ceil(q.discount*scopedMember/scoped):0;
  const qualifyingAmount=Math.max(0,gross-couponEligibleDiscount);
  q.total-=rateDiscount;
- q.memberCardDiscount=rateDiscount;q.memberCard={state:card?.state||'none',qualifyingAmount,qualifies:card?.state!=='active'&&qualifyingAmount>=6000,couponOverrides:possible>0&&q.discount>possible,cardOverrides};
+ q.memberCardDiscount=rateDiscount;q.memberCard={state:card?.state||'none',qualifyingAmount,qualifies:card?.state!=='active'&&qualifyingAmount>=6000,available:possible};
  q.memberCardVersion=card?.state==='active'?card.card_number:'';
  return q;
 }

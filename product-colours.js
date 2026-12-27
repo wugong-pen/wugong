@@ -1,4 +1,4 @@
-import {registerTranslation} from './i18n.js';
+import {registerTranslation} from './i18n.js';import {priceRange} from './sale-view.js';
 // Styles of one item are separate products (own stock and photos) that share a group. Both fields are optional.
 export function styleText(p){
  if(!p.colour)return '';
@@ -10,10 +10,10 @@ export function mergeColours(products){
  for(const p of products){const id=p.colour?.group;if(!id){result.push(p);continue;}if(groups.has(id))groups.get(id).push(p);else{const list=[p];groups.set(id,list);result.push(list);}}
  return result.map(entry=>{
   if(!Array.isArray(entry)||entry.length<2){const p=Array.isArray(entry)?entry[0]:entry;return p.colour?{...p,colourLabel:styleText(p)}:p;}
-  const main=entry.find(p=>p.available>0&&p.images[0])||entry.find(p=>p.available>0)||entry[0],prices=entry.map(p=>p.price);
+  const main=entry.find(p=>p.available>0&&p.images[0])||entry.find(p=>p.available>0)||entry[0];
   const names=entry.map(p=>p.colour.name),english=entry.map(p=>p.colour.english||p.colour.name),label='款式：'+names.join('／');
   registerTranslation(label,'Styles: '+english.join(' / '));
-  return {...main,name:strip(main.name,main.colour.name),english:{...main.english,name:strip(main.english?.name||'',main.colour.english)},available:Math.max(...entry.map(p=>p.available)),colourLabel:label,merged:true,minimum:Math.min(...prices),maximum:Math.max(...prices)};
+  return {...main,name:strip(main.name,main.colour.name),english:{...main.english,name:strip(main.english?.name||'',main.colour.english)},available:Math.max(...entry.map(p=>p.available)),colourLabel:label,merged:true,...priceRange(entry)};
  });
 }
 // Adds the style menu above the option menu; onPick receives the chosen product family.

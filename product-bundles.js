@@ -33,3 +33,27 @@ export function stockCounts(items){
  }
  return counts;
 }
+
+// Limited-time offers cover every variant of a product; dates are whole days in Taiwan time.
+// kind 'percent' stores the share still paid (80 = 8 折); kind 'amount' stores the NT$ taken off.
+const salesReady=new WeakSet();
+export async function salesSchema(env){
+ if(salesReady.has(env.DB))return;
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS product_sales(family TEXT PRIMARY KEY,name TEXT NOT NULL,english TEXT NOT NULL DEFAULT '',kind TEXT NOT NULL CHECK(kind IN ('percent','amount')),value INTEGER NOT NULL CHECK(value>0),starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 1)").run();salesReady.add(env.DB);
+}
+const DAY=86400000,taiwanDay=stamp=>new Date(stamp+8*3600000).toISOString().slice(0,10);
+export const saleStart=day=>new Date(Date.parse(day+'T00:00:00+08:00')).toISOString();
+export const saleEnd=day=>new Date(Date.parse(day+'T00:00:00+08:00')+DAY).toISOString();
+export const saleDays=s=>({starts:taiwanDay(Date.parse(s.starts_at)),ends:taiwanDay(Date.parse(s.ends_at)-1)});
+export function salePrice(price,sale){
+ const n=sale.kind==='percent'?Math.round(price*sale.value/100):price-sale.value;
+ return n>=1&&n<price?n:null;
+}
+export async function activeSales(env,stamp=Date.now()){
+ await salesSchema(env);const now=new Date(stamp).toISOString();
+ return new Map((await env.DB.prepare('SELECT * FROM product_sales WHERE starts_at<=? AND ends_at>?').bind(now,now).all()).results.map(s=>[s.family,s]));
+}
+export function withSale(product,sales){
+ const sale=sales.get(product.family),price=sale&&salePrice(product.price,sale);
+ return price?{...product,price,sale:{original:product.price,name:sale.name,english:sale.english,...saleDays(sale)}}:product;
+}
