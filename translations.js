@@ -639,7 +639,7 @@ Object.assign(translations,{
 '旅鼠宅工坊首購免運券':'Mellowisle First-Purchase Free Shipping',
 '首次購買旅鼠宅工坊商品，不限金額即可使用。':'For your first purchase of Mellowisle products, with no minimum spend.',
 '台灣收件：免運費｜海外收件：運費折抵 NT$60':'Taiwan: free shipping | Overseas: NT$60 off shipping',
-'使用說明':'Terms',
+'使用說明':'Terms','優惠併用說明':'Combining Offers','限時優惠商品不適用生日券、會員卡折扣及其他優惠券，同筆訂單的其他商品仍可使用。':'Birthday coupons, membership card discounts and other coupons do not apply to limited-time offer items. They can still be used on other items in the same order.','每筆訂單限用一張優惠券或會員卡折扣，擇一使用。':'Each order can use either one coupon or the membership card discount.','首購優惠可與以上優惠同時使用。':'First-purchase offers can be combined with any of the above.',
 '每項優惠，每位會員及每支收件電話限用一次。':'Each offer is limited to one use per member and per recipient phone number.',
 '訂單取消後，恢復首購資格。':'Eligibility is restored if the order is cancelled.',
 '贈品送完時，以其他贈品替代；海外替代贈品不含墨水。':'If a gift runs out, another gift will be substituted. Overseas substitutes do not contain ink.',
