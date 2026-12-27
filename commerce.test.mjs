@@ -323,7 +323,7 @@ test('different accounts quoted before either writes cannot reserve the same pho
 test('legacy phone history is indexed and safe cancellation cannot release uncertain or reported payments',async()=>{
  const {sql,env,call}=setup();await firstSchema(env);
  sql.exec("INSERT INTO orders(order_number,phone,status) VALUES ('LEGACY','0912-345-678','completed'); INSERT INTO member_orders VALUES ('LEGACY','customer','TW','legacy-gift-key'); INSERT INTO first_purchase_gifts VALUES ('LEGACY','首購','墨水','ink','TW')");
- assert.equal(await firstGiftQuote(env,giftCart,'new-account','TW','','+886912345678'),null);
+ assert.equal(await firstGiftQuote({DB:Object.create(env.DB)},giftCart,'new-account','TW','','+886912345678'),null);
  const first={code:'ONCE',title:'一次',description:'筆記本',kind:'other',region:'all',active:1,version:0};assert.equal((await call('/api/admin/first-coupons','POST',first)).status,200);
  const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];const order={items,customer:{name:'顧客',phone:'0912345679',address:'地址',country:'TW'},payment:'bank',expectedTotal:120000};
  // Existing buyer still purchases normally, with no extra gift.
@@ -660,9 +660,9 @@ test('Mellowisle first purchase ships free in Taiwan, takes NT$60 off overseas a
  price('product-egypt',3000);q=await quote([m]);assert.equal(q.firstShippingDiscount,0);assert.equal(q.firstShippingReason,'free');assert.equal(q.total,3000);price('product-egypt',100);
  assert.equal((await quote([m],'TW',{phone:''})).firstShippingReason,'enterPhone');
  const both=await order([w,c,m]);assert.equal(both.status,200,JSON.stringify(both.data));const number=both.data.orderNumber;
- const saved=sql.prepare('SELECT total,note FROM orders WHERE order_number=?').get(number);assert.equal(saved.total,600);assert.match(saved.note,/首購免運券折抵 NT\$60/);assert.match(saved.note,/首購贈品/);
+ const saved=sql.prepare('SELECT total,note FROM orders WHERE order_number=?').get(number);assert.equal(saved.total,600);assert.match(saved.note,/首購免運券」：折抵運費 NT\$60/);assert.match(saved.note,/首購贈品/);
  assert.equal(sql.prepare('SELECT fee FROM order_shipping WHERE order_number=?').get(number).fee,0);
- const wallet=(await call('/api/member/coupons','GET',undefined,'member')).data;assert.equal(wallet.state,'reserved');assert.equal(wallet.shippingState,'reserved');
+ const wallet=(await call('/api/member/coupons','GET',undefined,'member')).data;assert.equal(wallet.state,'reserved');assert.equal(wallet.automatic[0].state,'reserved');
  q=await quote([w,c,m]);assert.equal(q.firstGift,null);assert.equal(q.firstShippingReason,'reserved');assert.equal(q.total,660);
  sql.prepare("UPDATE orders SET status='cancelled' WHERE order_number=?").run(number);
  q=await quote([w,c,m]);assert.equal(q.total,600);assert.equal(q.firstGift.kind,'ink');sql.close();
@@ -681,11 +681,11 @@ test('the shipping offer is limited to one member and one phone, and tampered to
  const {sql,call,m,quote,order}=offerShop();
  const low=await call('/api/order','POST',{items:[m],customer:{name:'顧客',phone:'0912345678',address:'地址',country:'JP'},payment:'paypal_invoice',expectedTotal:100},'member',{'Idempotency-Key':'first-offer-tampered-1'});assert.notEqual(low.status,200);
  assert.equal((await order([m])).status,200);
- sql.exec("UPDATE member_orders SET member_id='owner'; UPDATE first_shipping_claims SET member_id='owner'");
+ sql.exec("UPDATE member_orders SET member_id='owner'; UPDATE first_offer_claims SET member_id='owner'");
  let q=await quote([m]);assert.equal(q.firstShippingReason,'phone');assert.equal(q.shippingFee,60);
  q=await quote([m],'TW',{phone:'0987654321'});assert.equal(q.shippingFee,0);
  // Two orders in flight for the same member: only one row can hold the offer.
- assert.throws(()=>sql.exec("INSERT INTO first_shipping_claims VALUES ('owner','X','+886900000001',60)"),/UNIQUE/);sql.close();
+ assert.throws(()=>sql.exec("INSERT INTO first_offer_claims VALUES ('mellowisle-shipping','owner','X','+886900000001',60)"),/UNIQUE/);sql.close();
 });
 test('limited-time offers price every variant only inside their Taiwan dates, at listing, quote and order',async()=>{
  const {sql,call,w,m,price,quote,order}=offerShop();price('product-egypt',2200);
@@ -728,4 +728,33 @@ test('sale items take no coupon or card while other items still do, and the chea
  sql.exec("UPDATE promotions SET active=0 WHERE code='HALF'");q=await quote([w,c]);assert.equal(q.recommended,'CARD');assert.equal((await quote([w])).recommended,null);
  // A small saving that loses free Taiwan delivery is not suggested.
  sql.exec("UPDATE physical_member_cards SET state='pending'; DELETE FROM product_sales");price('product-fuji',3010);assert.equal((await quote([w])).recommended,null);sql.close();
+});
+test('first-purchase coupons are managed in the admin, apply automatically and never double up on a brand',async()=>{
+ const {sql,call,w,c,m,price,quote,order}=offerShop();price('product-egypt',1000);price('product-fuji',400);
+ const list=async()=>(await call('/api/admin/first-offers')).data.offers,post=(d,...rest)=>call('/api/admin/first-offers','POST',d,...rest);
+ let [ship]=await list();assert.equal(ship.id,'mellowisle-shipping');assert.equal(ship.active,1);assert.deepEqual(ship.brands,['mellowisle']);
+ assert.equal((await post(ship,'member')).status,403);
+ const base={title:'宅工坊首購折抵',english:'',description:'說明',english_description:'',brands:['mellowisle'],kind:'percent',amount:10,maximum:0,minimum:0,region:'all',active:1};
+ assert.equal((await post(base)).status,409);
+ for(const bad of [{brands:[]},{brands:['nope']},{kind:'free'},{amount:0},{amount:100},{title:''},{kind:'gift',gift_text:''},{kind:'gift',gift_text:'墨水',gift_kind:'ink'},{kind:'shipping',overseas_amount:0}])assert.equal((await post({...base,active:0,...bad})).status,400,JSON.stringify(bad));
+ assert.equal((await post({...base,brands:['wugong']})).status,409);
+ // The overseas amount follows the setting, and pausing the coupon stops it.
+ assert.equal((await post({...ship,overseas_amount:80})).status,200);assert.equal((await quote([m],'JP')).shippingFee,420);
+ assert.equal((await post({...ship,overseas_amount:80})).status,409);[ship]=await list();
+ assert.equal((await post({...ship,active:0})).status,200);let q=await quote([m]);assert.equal(q.shippingFee,60);assert.deepEqual(q.firstOffers,[]);
+ // A percentage coupon replaces it and works on what is left after the member's other benefit.
+ assert.equal((await post(base)).status,200);assert.equal((await post({...ship,version:3,active:1})).status,409);
+ q=await quote([m]);assert.equal(q.firstOffers[0].value,100);assert.equal(q.total,960);
+ sql.exec("INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active) VALUES ('HALF','percent',50,0,100000,'all','','2020-01-01','2099-01-01',10,1)");
+ q=await quote([m,w,c],'TW',{coupon:'HALF'});assert.equal(q.discount,800);assert.equal(q.firstOffers[0].value,50);assert.equal(q.total,810);
+ const made=await order([m]);assert.equal(made.status,200,JSON.stringify(made.data));assert.match(sql.prepare('SELECT note FROM orders').get().note,/宅工坊首購折抵」：折抵 NT\$100/);
+ assert.equal((await quote([m])).firstOffers.length,0);assert.equal((await list()).find(o=>o.kind==='percent').reserved,1);
+ sql.exec("UPDATE orders SET status='cancelled'");assert.equal((await quote([m])).firstOffers.length,1);
+ sql.close();
+});
+test('uses recorded before the coupon list existed still count',async()=>{
+ const {sql,env,m,quote,order}=offerShop();assert.equal((await order([m])).status,200);const number=sql.prepare('SELECT order_number FROM orders').get().order_number;
+ sql.exec("DELETE FROM first_offer_claims");sql.prepare("INSERT INTO first_shipping_claims VALUES ('owner',?,'+886911111111',60)").run(number);
+ await firstSchema({DB:Object.create(env.DB)});await firstSchema({DB:Object.create(env.DB)});
+ assert.equal(sql.prepare("SELECT count(*) n FROM first_offer_claims WHERE offer_id='mellowisle-shipping' AND member_id='owner' AND value=60").get().n,1);sql.close();
 });

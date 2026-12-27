@@ -1,8 +1,9 @@
 import {COUNTRY_CODES} from './countries.js';
-import {FIRST_SHIPPING_OVERSEAS} from './first-purchase.js';
 export const TW_FREE_SHIPPING_MINIMUM=3000;
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+const shippingReady=new WeakSet();
 export async function shippingSchema(env){
+ if(shippingReady.has(env.DB))return;
  await env.DB.prepare('CREATE TABLE IF NOT EXISTS shipping_regions(country TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, fee INTEGER, note TEXT NOT NULL DEFAULT \'\', version INTEGER NOT NULL DEFAULT 1)').run();
  await env.DB.prepare('CREATE TABLE IF NOT EXISTS order_shipping(order_number TEXT PRIMARY KEY,country TEXT NOT NULL,fee INTEGER NOT NULL,version INTEGER NOT NULL)').run();
  await env.DB.batch(['TW','JP','KR','US','SG','HK'].map(c=>env.DB.prepare('INSERT OR IGNORE INTO shipping_regions(country,enabled,fee,note) VALUES (?,?,?,?)').bind(c,c==='TW'?1:0,c==='TW'?0:null,c==='US'?'歷史成本參考：包裹 24.3 × 15.2 × 10.25 cm，0.7 kg，運費 NT$1,544；物流、保險及關稅待確認。此數字不是對客收費。':'')));
@@ -24,9 +25,10 @@ export async function shippingSchema(env){
   env.DB.prepare("UPDATE shipping_regions SET enabled=1,fee=60,version=version+1 WHERE country='TW' AND NOT EXISTS(SELECT 1 FROM shipping_migrations WHERE id=?)").bind(domesticMigration),
   env.DB.prepare('INSERT OR IGNORE INTO shipping_migrations VALUES (?)').bind(domesticMigration)
  ]);
+ shippingReady.add(env.DB);
 }
 export async function shippingRegions(env,admin=false){await shippingSchema(env);const rows=(await env.DB.prepare('SELECT * FROM shipping_regions ORDER BY country').all()).results;return admin?rows:rows.filter(r=>r.enabled).map(({country,fee})=>({country,fee,...(country==='TW'?{freeOver:TW_FREE_SHIPPING_MINIMUM}:{})}));}
-export async function shippingQuote(env,q,country,required=false,firstShipping=false){
+export async function shippingQuote(env,q,country,required=false,firstOffers=[]){
  await shippingSchema(env);const row=await env.DB.prepare('SELECT * FROM shipping_regions WHERE country=?').bind(country||'').first();
  const reason=!country?'請選擇收件國家／地區':!row?.enabled?'此地區尚未開放配送':row.fee===null?'此地區運費尚未確認，請聯絡我們':'保留';
  const ready=!!row?.enabled&&Number.isSafeInteger(row.fee)&&row.fee>=0;
@@ -34,8 +36,9 @@ export async function shippingQuote(env,q,country,required=false,firstShipping=f
  if(country&&country!=='TW'&&(q.items.some(i=>i.category==='ink')||q.coupon?.kind==='gift'&&q.coupon.gift_kind==='ink'))fail(400,'墨水（含贈品）僅寄送台灣，請移除墨水商品或更換優惠券後再結帳');
  q.shippingBaseFee=row?.fee??null;q.shippingFreeOver=country==='TW'?TW_FREE_SHIPPING_MINIMUM:null;
  q.shippingFee=ready?(country==='TW'&&q.total>=TW_FREE_SHIPPING_MINIMUM?0:row.fee):null;
- // First Mellowisle purchase: Taiwan delivery is free, overseas delivery is reduced by a fixed amount.
- q.firstShippingDiscount=ready&&firstShipping?(country==='TW'?q.shippingFee:Math.min(FIRST_SHIPPING_OVERSEAS,q.shippingFee)):0;if(ready)q.shippingFee-=q.firstShippingDiscount;
+ // First-purchase shipping coupons: Taiwan delivery is free, overseas delivery is reduced by a fixed amount.
+ q.firstShippingDiscount=0;
+ if(ready)for(const e of firstOffers)if(e.applied&&e.offer.kind==='shipping'){e.value=country==='TW'?q.shippingFee:Math.min(e.offer.overseas_amount,q.shippingFee);q.shippingFee-=e.value;q.firstShippingDiscount+=e.value;}
  q.shippingReady=ready;q.shippingMessage=ready?'':reason;q.shippingVersion=row?.version||0;q.shippingCountry=country||'';
  if(ready)q.total+=q.shippingFee;
  return q;

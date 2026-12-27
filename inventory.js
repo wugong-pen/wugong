@@ -12,8 +12,8 @@ export async function expireReservations(env){
  ]);
 }
 export async function checkStock(env,items){
- const counts=stockCounts(items);
- for(const [sku,count] of counts){const row=await env.DB.prepare('SELECT available FROM inventory WHERE sku=?').bind(sku).first();if(!row||row.available<count)fail(409,'商品庫存不足，請調整數量後再試');}
+ const counts=stockCounts(items),stock=new Map((await env.DB.prepare('SELECT sku,available FROM inventory WHERE sku IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...counts.keys()])).all()).results.map(r=>[r.sku,r.available]));
+ for(const [sku,count] of counts)if(!stock.has(sku)||stock.get(sku)<count)fail(409,'商品庫存不足，請調整數量後再試');
 }
 export function reserveStatements(env,number,items,payment){
  const counts=stockCounts(items);

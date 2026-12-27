@@ -659,3 +659,5 @@ Object.assign(translations,{
 '首購免運券需要完整收件電話':'Please enter a complete recipient phone number to use the first-purchase shipping offer.'
 });
 patterns.unshift(['運費折抵 NT${{0}}','NT${{0}} off shipping'],['運費：NT${{0}}（首購免運券已折抵 NT${{1}}）','Shipping: NT${{0}} (first-purchase offer: NT${{1}} off)']);
+patterns.unshift(['台灣收件：免運費｜海外收件：運費折抵 NT${{0}}','Taiwan: free shipping | Overseas: NT${{0}} off shipping'],['海外收件：運費折抵 NT${{0}}','Overseas: NT${{0}} off shipping'],['折抵 NT${{0}}','NT${{0}} off'],['折抵 {{0}}%','{{0}}% off']);
+Object.assign(translations,{'台灣收件：免運費':'Taiwan: free shipping'});

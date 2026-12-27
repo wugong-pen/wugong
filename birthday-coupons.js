@@ -9,11 +9,14 @@ export function birthdayPeriod(stamp=Date.now()){
  const end=new Date(date);const day=end.getUTCDate();end.setUTCDate(1);end.setUTCMonth(end.getUTCMonth()+6);const last=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()+1,0)).getUTCDate();end.setUTCDate(Math.min(day,last));
  return {year,month,starts:new Date(stamp).toISOString(),ends:new Date(end.getTime()-H).toISOString()};
 }
+const birthdayReady=new WeakSet();
 export async function birthdaySchema(env){
+ if(birthdayReady.has(env.DB))return;
  await env.DB.batch([
   env.DB.prepare('CREATE TABLE IF NOT EXISTS birthday_coupon_grants(member_id TEXT NOT NULL,year INTEGER NOT NULL,month TEXT NOT NULL,code TEXT NOT NULL UNIQUE,PRIMARY KEY(member_id,year))'),
   env.DB.prepare('CREATE TABLE IF NOT EXISTS birthday_mail_preferences(member_id TEXT PRIMARY KEY,token TEXT NOT NULL UNIQUE,enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)))')
  ]);
+ birthdayReady.add(env.DB);
 }
 const uuid=()=>crypto.randomUUID().replaceAll('-','');
 async function issueBirthday(env,id,period){

@@ -112,9 +112,10 @@ const firstShippingMessages={
  ineligible:'已有旅鼠宅工坊購買紀錄，首購免運券不再適用。'
 };
 function showFirstShipping(d){
- const text=d.firstShippingDiscount?'已自動套用 旅鼠宅工坊首購免運券：'+(d.shippingCountry==='TW'?'免運費':'運費折抵 NT$'+d.firstShippingDiscount):firstShippingMessages[d.firstShippingReason]||'';
- $('firstShippingSummary').textContent=text;$('firstShippingSummary').hidden=!text;
- if(d.firstShippingDiscount&&d.firstShippingReason==='enterPhone')$('firstGiftPhone').hidden=false;
+ const lines=(d.firstOffers||[]).map(o=>{registerTranslation(o.title,o.english);return '已自動套用 '+o.title+'：'+(o.kind==='gift'?o.gift:o.kind==='shipping'?(d.shippingCountry==='TW'?'免運費':'運費折抵 NT$'+o.value):'折抵 NT$'+o.value.toLocaleString());});
+ const note=firstShippingMessages[d.firstShippingReason];if(note)lines.push(note);
+ $('firstShippingSummary').replaceChildren(...lines.map(text=>{const line=document.createElement('span');line.style.display='block';line.textContent=text;return line;}));$('firstShippingSummary').hidden=!lines.length;
+ if(d.firstOfferPhone)$('firstGiftPhone').hidden=false;
 }
 async function refreshFirstGift(){if(pendingOrder)return;const seq=++quoteSequence;shippingReady=false;expectedTotal=null;$('submitOrder').disabled=true;try{const r=await fetch('/api/checkout/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:cart(),coupon:$('checkoutCoupon').value,country:$('country').value,phone:checkoutPhone()})}),d=await r.json();if(seq!==quoteSequence)return;if(!r.ok)throw Error(d.error);showCoupon(d);applyQuote(d);await updateMethods();}catch(e){if(seq!==quoteSequence)return;showFirstGift(null,'unconfirmed');show(e.message);}}
 $('country').addEventListener('change',refreshFirstGift);

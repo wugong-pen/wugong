@@ -70,7 +70,7 @@ async function loadCoupons(){
  list.replaceChildren();
  status.textContent='正在載入優惠券…';
  try{
-  const {state,shippingState,offers,birthdayCoupons=[]}=await api('/api/member/coupons');
+  const {state,automatic,offers,birthdayCoupons=[]}=await api('/api/member/coupons');
   if(!current())return;
   status.textContent='';
   const stateLabel=s=>({available:'可使用',reserved:'訂單保留中',used:'已使用',ineligible:'已有購買紀錄，不適用'})[s];
@@ -85,9 +85,11 @@ async function loadCoupons(){
   registerTranslation(gifts,translateText(gifts)!==gifts?translateText(gifts):places.map(([place,item])=>translateText(place)+': '+translateText(item)).join(' | '));
   gift.append(node('strong',offers[0].title),node('span','首次購買吾鋼或藏娥商品，兩品牌合計滿 NT$500，即贈首購禮一份。'),node('span',gifts),node('span',open.length?stateLabel(state):'活動暫停','hint'));
   list.append(gift);
-  const shipping=node('li','');
-  shipping.append(node('strong','旅鼠宅工坊首購免運券'),node('span','首次購買旅鼠宅工坊商品，不限金額即可使用。'),node('span','台灣收件：免運費｜海外收件：運費折抵 NT$60'),node('span',stateLabel(shippingState),'hint'));
-  list.append(shipping);
+  for(const o of automatic){
+   registerTranslation(o.title,o.english);registerTranslation(o.description,o.englishDescription);
+   const places=[...(o.region==='overseas'?[]:['台灣收件：免運費']),...(o.region==='TW'?[]:['海外收件：運費折抵 NT$'+o.overseasAmount])].join('｜');
+   const item=node('li','');item.append(node('strong',o.title),node('span',o.description),node('span',o.kind==='shipping'?places:o.kind==='gift'?o.gift:o.kind==='percent'?'折抵 '+o.amount+'%':'折抵 NT$'+o.amount.toLocaleString()),node('span',stateLabel(o.state),'hint'));list.append(item);
+  }
  }catch{if(current())status.textContent='無法載入優惠券，請重新整理。';}
  finally{if(load===couponLoad)button.disabled=false;}
 }

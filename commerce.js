@@ -37,18 +37,20 @@ function warrantyDate(v){v=str(v,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.
 export async function catalogQuote(env,items){
  if(!Array.isArray(items)||items.length<1||items.length>50)fail(400,'請確認購物車商品');
  await listingSchema(env);const counts=new Map(),result=[],sales=await activeSales(env);
+ // One query for the whole cart keeps large carts within the database's per-request limit.
+ for(const item of items)if(!item||typeof item!=='object')fail(400,'請確認購物車商品');
+ const listed=new Map((await rows(env,"SELECT p.*,f.stock_sku,f.confirmed,c.id AS brand_category,c.parent AS brand_parent,EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1) AS nib_active FROM products p LEFT JOIN product_families f ON f.family=p.family LEFT JOIN product_categories pc ON pc.sku=p.sku LEFT JOIN categories c ON c.id=pc.category_id WHERE p.sku IN (SELECT value FROM json_each(?)) AND p.active=1 AND "+listingOpen('p.family'),JSON.stringify(items.map(item=>str(item.id,100))))).map(p=>[p.sku,p]));
  for(const item of items){
   if(!item||typeof item!=='object')fail(400,'請確認購物車商品');
-  const sku=str(item.id,100),p=await env.DB.prepare('SELECT * FROM products WHERE sku=? AND active=1 AND '+listingOpen('products.family')).bind(sku).first();
+  const sku=str(item.id,100),p=listed.get(sku);
   if(!p||item.nib!==p.variant)fail(409,'商品已下架或規格已變更，請重新加入購物車');
-  const stock=await env.DB.prepare('SELECT * FROM product_families WHERE family=? AND confirmed=1').bind(p.family).first();if(!stock)fail(409,'此筆款正在核對庫存，暫時無法訂購');
-  if(p.category==='pen'&&!await env.DB.prepare('SELECT name FROM nib_types WHERE name=? AND active=1').bind(p.variant).first())fail(409,'此尖型已停用');
-  const classification=await env.DB.prepare('SELECT c.id,c.parent FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=?').bind(sku).first();
+  if(p.confirmed!==1)fail(409,'此筆款正在核對庫存，暫時無法訂購');
+  if(p.category==='pen'&&!p.nib_active)fail(409,'此尖型已停用');
   const quantity=integer(item.quantity,1,99),count=(counts.get(sku)||0)+quantity;integer(count,1,99);counts.set(sku,count);
   const parts=await bundleParts(env,sku);
   if(parts?.some(part=>!part.ready))fail(409,'組合內商品暫時無法訂購，請重新選擇');
   const sale=sales.get(p.family),reduced=sale&&salePrice(p.price,sale);
-  result.push({id:sku,product:p.name,nib:p.variant,price:reduced||p.price,...(reduced?{originalPrice:p.price,promotion:sale.name,promotionVersion:sale.version}:{}),quantity,category:p.category,categoryIds:classification?[classification.id,classification.parent]:[],catalogVersion:p.version,family:p.family,stockId:stock.stock_sku,...(parts?{stockComponents:parts.map(part=>({id:part.sku,stockId:part.stock_sku,units:part.units,version:part.version,family:part.family}))}:{})});
+  result.push({id:sku,product:p.name,nib:p.variant,price:reduced||p.price,...(reduced?{originalPrice:p.price,promotion:sale.name,promotionVersion:sale.version}:{}),quantity,category:p.category,categoryIds:p.brand_category?[p.brand_category,p.brand_parent]:[],catalogVersion:p.version,family:p.family,stockId:p.stock_sku,...(parts?{stockComponents:parts.map(part=>({id:part.sku,stockId:part.stock_sku,units:part.units,version:part.version,family:part.family}))}:{})});
  }
  return {items:result,total:result.reduce((s,i)=>s+i.price*i.quantity,0),shippingFee:0,currency:'TWD'};
 }

@@ -46,13 +46,13 @@ const couponValue=(c,items)=>{
 };
 // Which single choice costs this member least, shipping included: a coupon code, 'CARD', or null. Only a hint; nothing is applied.
 export async function recommendedBenefit(env,q,member){
- const birthday=(await memberBirthdayCoupons(env,member)).filter(c=>c.state==='available').map(c=>c.code),codes=[...birthday,...(await memberSelectableCoupons(env,member)).map(c=>c.code).filter(c=>!birthday.includes(c))];
- const goods=q.items.reduce((n,i)=>n+i.price*i.quantity,0),taiwan=q.shippingCountry==='TW',waived=taiwan&&q.firstShippingDiscount>0;
+ const codes=(await memberSelectableCoupons(env,member)).map(c=>c.code),details=new Map((await env.DB.prepare('SELECT * FROM promotions WHERE code IN (SELECT value FROM json_each(?))').bind(JSON.stringify(codes)).all()).results.map(c=>[c.code,c]));
+ const goods=q.items.reduce((n,i)=>n+i.price*i.quantity,0)-(q.firstDiscount||0),taiwan=q.shippingCountry==='TW',waived=taiwan&&q.firstShippingDiscount>0;
  const cost=d=>goods-d+(taiwan&&!waived&&goods-d<q.shippingFreeOver?q.shippingBaseFee||0:0);
  let best=null,lowest=cost(0),gift=null;
  if(q.memberCard.available>0&&cost(q.memberCard.available)<lowest){best='CARD';lowest=cost(q.memberCard.available);}
  for(const code of codes){
-  const c=await env.DB.prepare('SELECT * FROM promotions WHERE code=?').bind(code).first(),value=c&&couponValue(c,q.items);if(value===null||value===undefined||!c)continue;
+  const c=details.get(code),value=c&&couponValue(c,q.items);if(value===null||value===undefined||!c)continue;
   if(c.kind==='gift'){if(!(c.gift_kind==='ink'&&q.shippingCountry&&!taiwan))gift??=code;}
   else if(value>0&&goods-value>=1&&cost(value)<lowest){best=code;lowest=cost(value);}
  }
@@ -133,10 +133,14 @@ export async function manageModules(request,env,url,m,body){
 }
 
 // Physical membership cards are independent of account IDs and warranty card numbers.
+const cardReady=new WeakSet();
 export async function memberCardSchema(env){
- await env.DB.prepare("CREATE TABLE IF NOT EXISTS physical_member_cards(member_id TEXT PRIMARY KEY,card_number TEXT NOT NULL COLLATE NOCASE,state TEXT NOT NULL CHECK(state IN ('pending','prepared','active')),issue_order TEXT,updated_at TEXT NOT NULL)").run();
- await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS physical_cards_unique ON physical_member_cards(card_number COLLATE NOCASE) WHERE state IN ('prepared','active')").run();
- await env.DB.prepare("CREATE TABLE IF NOT EXISTS physical_card_orders(order_number TEXT PRIMARY KEY,member_id TEXT NOT NULL,qualifying_amount INTEGER NOT NULL,discount INTEGER NOT NULL,qualifies INTEGER NOT NULL,card_number TEXT)").run();
+ if(cardReady.has(env.DB))return;
+ await env.DB.batch([
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS physical_member_cards(member_id TEXT PRIMARY KEY,card_number TEXT NOT NULL COLLATE NOCASE,state TEXT NOT NULL CHECK(state IN ('pending','prepared','active')),issue_order TEXT,updated_at TEXT NOT NULL)"),
+  env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS physical_cards_unique ON physical_member_cards(card_number COLLATE NOCASE) WHERE state IN ('prepared','active')"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS physical_card_orders(order_number TEXT PRIMARY KEY,member_id TEXT NOT NULL,qualifying_amount INTEGER NOT NULL,discount INTEGER NOT NULL,qualifies INTEGER NOT NULL,card_number TEXT)"),
+ ]);cardReady.add(env.DB);
 }
 export function normalizeCardNumber(v){
  if(v===undefined||v===null||v==='')return '';
@@ -198,6 +202,8 @@ export async function memberCardQuote(env,q,member){
  const couponEligibleDiscount=scoped?Math.ceil(q.discount*scopedMember/scoped):0;
  const qualifyingAmount=Math.max(0,gross-couponEligibleDiscount);
  q.total-=rateDiscount;
+ // What each line still costs after this benefit; first-purchase coupons are worked out from it.
+ q.lineNet=q.items.map(i=>{const gross=i.price*i.quantity;return gross-(rateDiscount?gross*cardDiscountRate(i)/100:0)-(scoped&&scope.includes(i)?q.discount*gross/scoped:0);});
  q.memberCardDiscount=rateDiscount;q.memberCard={state:card?.state||'none',qualifyingAmount,qualifies:card?.state!=='active'&&qualifyingAmount>=6000,available:possible};
  q.memberCardVersion=card?.state==='active'?card.card_number:'';
  return q;
