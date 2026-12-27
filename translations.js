@@ -456,7 +456,7 @@ export const extraTranslations = {
   "單尖": "Single nib",
   "雙尖": "Double nib",
   "三尖": "Triple nib",
-  "偃月刀尖": "Crescent-blade nib",
+  "偃月刀尖": "Yanyue (Crescent-Blade) nib",
   "長刀尖": "Long-blade nib",
   "美工尖": "Fude nib",
   "台灣": "Taiwan",

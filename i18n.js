@@ -10,6 +10,8 @@ const zhNames=new Intl.DisplayNames(['zh-Hant'],{type:'region'}),enNames=new Int
 for(const code of COUNTRY_CODES)dictionary.set(zhNames.of(code),enNames.of(code));dictionary.set('台灣','Taiwan');dictionary.set('香港','Hong Kong');
 export function translateText(value,depth=0){const s=String(value??''),key=normalize(s);if(dictionary.has(key))return dictionary.get(key);if(depth<3)for(const {source,regex,target}of compiled){const m=key.match(regex);if(m){const nested=['已套用 {{0}}，折抵 NT${{1}}；贈送商品：{{2}}','已套用首購券 {{0}}｜{{1}}：{{2}}','已自動套用 {{0}}：{{1}}','{{0}} · {{1}} × {{2}}','{{0}} × {{1}}','{{0}} · NT$ {{1}}','{{0}}／全部','{{0}}／{{1}}','{{0}}｜WUGONG 吾鋼','{{0}}｜WUGONG','← 返回{{0}}','{{0}} · {{1}}','訂單 {{0}} · NT${{1}} · {{2}}'].includes(source);const values=m.slice(1).map(v=>nested?translateText(v,depth+1):v);if(source==='{{0}}／{{1}}'&&values.every((v,i)=>v===m[i+1]))return s;return target.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)]);}}return s;}
 export function registerTranslation(source,english){if(source&&english)dictionary.set(normalize(source),english);}
+// Shared nib names in the dictionary win, so every product uses the same English.
+export function registerVariant(source,english){if(source&&translateText(source)===source)registerTranslation(source,english);}
 export function initialLanguage(storage,search=''){const explicit=new URLSearchParams(search).get('lang');if(['en','zh-Hant'].includes(explicit))return explicit;try{return storage?.getItem('wugongLanguage')==='en'?'en':'zh-Hant';}catch{return 'zh-Hant';}}
 let language='zh-Hant';
 export const getLanguage=()=>language;
@@ -32,6 +34,6 @@ if(typeof document!=='undefined'&&!location.pathname.startsWith('/admin')){
 const itemTranslations=new Map();
 export async function loadItemTranslations(items){
  const ids=[...new Set(items.map(i=>i.id).filter(id=>typeof id==='string'&&id.length<=100))];
- for(let offset=0;offset<ids.length;offset+=4)await Promise.all(ids.slice(offset,offset+4).map(id=>{if(!itemTranslations.has(id))itemTranslations.set(id,(async()=>{try{const r=await fetch('/api/catalog?'+new URLSearchParams({sku:id})),d=await r.json();if(!r.ok)return;for(const p of d.products||[])for(const key of ['name','variant'])registerTranslation(p[key],p.english?.[key]);}catch{}})());return itemTranslations.get(id);}));
+ for(let offset=0;offset<ids.length;offset+=4)await Promise.all(ids.slice(offset,offset+4).map(id=>{if(!itemTranslations.has(id))itemTranslations.set(id,(async()=>{try{const r=await fetch('/api/catalog?'+new URLSearchParams({sku:id})),d=await r.json();if(!r.ok)return;for(const p of d.products||[]){registerTranslation(p.name,p.english?.name);registerVariant(p.variant,p.english?.variant);}}catch{}})());return itemTranslations.get(id);}));
  localize();
 }

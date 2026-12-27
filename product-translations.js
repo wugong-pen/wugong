@@ -50,6 +50,6 @@ Object.assign(productTranslations,{
  "精裝版": "Hardcover edition",
  "初版暗器": "Original Anki nib",
  "叢雲刀": "Murakumo nib",
- "龍膽槍": "Longdan Spear nib",
+ "龍膽槍": "Dragon’s Valor nib",
  "內雙層刀": "Inner double-layer blade nib"
 });
