@@ -17,6 +17,7 @@ import {quote,paymentForm,notify,sandbox,reconcileEcpay,queryEcpay} from './ecpa
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import { COUNTRY_CODES } from './countries.js';
 import {catalogQuote,catalogGuards,publicCommerce,manageCommerce} from './commerce.js';
+import {SITE,pagePath,pages,staticMeta,productMeta,articleMeta,headTags,sitemapXml} from './seo.js';
 const COOKIE = '__Host-wugong_session', TTL = 604800, MEMBER_IDLE_TTL = 21600;
 const ADMIN_COOKIE = '__Host-wugong_admin', ADMIN_TTL = 3600;
 const adminCookie = (token,age=ADMIN_TTL) => `${ADMIN_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
@@ -580,7 +581,35 @@ async function api(request,env,url,ctx) {
 const publicSearchSite=url=>url.origin==='https://wugong-pen.com';
 const privateSearchPath=url=>/^\/(?:admin(?:[-/.]|$)|api(?:\/|$)|member(?:[./]|$)|cart(?:[./]|$)|checkout(?:[./]|$)|payment-return(?:[./]|$)|logistics(?:\/|$)|cvs(?:\/|$)|newsletter(?:\/|$)|birthday-greetings(?:\/|$)|annual-greetings(?:\/|$)|wugong-linepay-qr\.png$)/i.test(url.pathname)||url.searchParams.has('homepage-preview');
 const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['admin','member','cart','checkout','payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
-const publicSitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/brands','/shop','/content','/nib-guide','/official-social','/shopping-guide'].map(path=>'<url><loc>https://wugong-pen.com'+path+'</loc></url>').join('')+'</urlset>';
+// Search metadata is optional: a lookup failure must never block the page itself.
+const siteRead=(env,path)=>{const url=new URL(path,SITE);return url.pathname.startsWith('/api/content')?publicContent(env,url):publicCommerce(new Request(url),env,url);};
+async function pageMeta(env,url){
+  const path=pagePath(url.pathname),search=url.searchParams;
+  try{
+    if(path==='/product'){
+      const key=search.get('sku')?'sku':'family',value=search.get(key);if(!value)return {noindex:true};
+      let {products}=await siteRead(env,'/api/catalog?'+new URLSearchParams({[key]:value}));
+      if(key==='sku'&&products.length)({products}=await siteRead(env,'/api/catalog?'+new URLSearchParams({family:products[0].family})));
+      return productMeta(products,search);
+    }
+    if(path==='/article')return articleMeta((await siteRead(env,'/api/content-entry?'+new URLSearchParams({id:search.get('id')||''}))).entry,search);
+    let label='';const category=path==='/shop'?search.get('category'):'';
+    if(category){
+      const {categories}=await siteRead(env,'/api/categories'),found=categories.find(c=>c.id===category),parent=found&&categories.find(c=>c.id===found.parent);
+      label=found?(parent?parent.name+'／'+found.name:found.name+'／全部'):({pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[category]||'');
+    }
+    return staticMeta(path,search,label);
+  }catch(error){if(error.status===404)return {noindex:true};console.error('Search metadata skipped',error.message);return null;}
+}
+const hasPageMeta=url=>{const path=pagePath(url.pathname);return Object.hasOwn(pages,path)||path==='/product'||path==='/article';};
+async function publicSitemap(env){
+  const all=async(path,key)=>{const items=[];for(let page=1;page<=40;page++){const data=await siteRead(env,path+'?page='+page);items.push(...data[key]);if(!data.hasMore)break;}return items;};
+  let products=[],entries=[],categories=[];
+  try{products=await all('/api/catalog','products');}catch(error){console.error('Sitemap products skipped',error.message);}
+  try{entries=await all('/api/content','entries');}catch(error){console.error('Sitemap articles skipped',error.message);}
+  try{categories=(await env.DB.prepare('SELECT DISTINCT pc.category_id AS id FROM product_categories pc JOIN products p ON p.sku=pc.sku WHERE p.active=1 ORDER BY id').all()).results.map(c=>c.id);}catch(error){console.error('Sitemap categories skipped',error.message);}
+  return sitemapXml(products,entries,categories);
+}
 export default {
   async scheduled(event,env){await retireHomepageCollections(env).catch(e=>console.error("Collection retirement deferred",e.message));await queueNewYearGreetings(env);await queueBirthdayGreetings(env).catch(e=>console.error('Birthday coupons deferred',e.message));await prepareNewsletterDeliveries(env);await drainNotifications(env);if(env.APP_ENV==='staging'||liveEnabled(env)){await expireReservations(env);await reconcilePayments(env);await reconcileEcpay(env);}},
   async fetch(request,env,ctx) {
@@ -598,7 +627,7 @@ export default {
       else if(url.pathname.startsWith('/api/'))response=await api(request,env,url,ctx);
       else if((/^\/admin(?:\/|$)/i.test(url.pathname)||/^\/admin-(?!login(?:\.html)?\/?$)[^/.]+(?:\.html)?\/?$/i.test(url.pathname))&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname==='/robots.txt')response=new Response(publicSearchSite(url)?publicRobots:'User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}});
-      else if(url.pathname==='/sitemap.xml')response=publicSearchSite(url)?new Response(publicSitemap,{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}}):new Response(null,{status:404});
+      else if(url.pathname==='/sitemap.xml')response=publicSearchSite(url)?new Response(await publicSitemap(env),{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}}):new Response(null,{status:404});
       else if(/^\/checkout(?:\.html)?\/?$/.test(url.pathname)&&!await session(request,env,false))response=new Response(null,{status:303,headers:{Location:'/member.html?next=checkout','Cache-Control':'no-store'}});
       else{
         if(/^\/collection(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/content.html','Cache-Control':'no-store'}});
@@ -609,7 +638,20 @@ export default {
         if(legacy)return new Response(null,{status:302,headers:{Location:'/product.html?family='+encodeURIComponent('product-'+legacy[1]),'Cache-Control':'no-store'}});
         const brandPage=url.pathname.match(/^\/(change|mellowisle)(?:\.html)?\/?$/);
         if(brandPage)return new Response(null,{status:302,headers:{Location:'/'+url.search+'#shop-'+brandPage[1],'Cache-Control':'no-store'}});
-        response=await env.ASSETS.fetch(request);
+        const seo=publicSearchSite(url)&&request.method==='GET'&&hasPageMeta(url)&&url.searchParams.get('homepage-preview')!=='1';
+        // Page metadata changes without the asset changing, so skip conditional requests here.
+        if(seo){const headers=new Headers(request.headers);headers.delete('If-None-Match');headers.delete('If-Modified-Since');response=await env.ASSETS.fetch(new Request(request,{headers}));}
+        else response=await env.ASSETS.fetch(request);
+        if(seo&&typeof HTMLRewriter!=='undefined'&&response.ok&&response.headers.get('Content-Type')?.includes('text/html')){
+          const meta=await pageMeta(env,url);
+          if(meta){
+            const rewriter=new HTMLRewriter().on('head',{element(el){el.append(headTags(meta),{html:true});}});
+            if(meta.title)rewriter.on('title',{element(el){el.setInnerContent(meta.title);}});
+            if(meta.description)rewriter.on('meta[name="description"]',{element(el){el.remove();}});
+            if(meta.canonical||meta.noindex)rewriter.on('link[rel="canonical"]',{element(el){el.remove();}});
+            response=rewriter.transform(response);response=new Response(response.body,response);response.headers.delete('ETag');response.headers.delete('Last-Modified');
+          }
+        }
         if(typeof HTMLRewriter!=='undefined'&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin')&&url.searchParams.get('homepage-preview')!=='1')response=new HTMLRewriter().on('head',{element(el){el.prepend('<script src="/member-idle.js"></script>',{html:true});}}).transform(response);
         if(env.APP_ENV==='staging'&&!liveEnabled(env)&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin'))response=new HTMLRewriter().on('body',{element(el){el.prepend('<aside role="note" style="background:#fff1c2;color:#342300;padding:12px 16px;text-align:center;font:600 16px/1.5 sans-serif">網站建置中｜尚未開放正式收款，請勿匯款。</aside>',{html:true});}}).transform(response);
       }

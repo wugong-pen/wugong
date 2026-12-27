@@ -1,5 +1,12 @@
 // Reviewed storefront copy. Exact matches only; never modify submitted values.
 export const translations = {
+  "手工鋼筆・手工墨水・文具作品｜WUGONG 吾鋼": "Handmade Fountain Pens, Inks & Stationery | WUGONG",
+  "鋼筆筆尖選購指南｜粗細與規格怎麼選｜WUGONG 吾鋼": "Fountain Pen Nib Guide: Choosing Width & Specifications | WUGONG",
+  "WUGONG 吾鋼購物須知：訂購與付款、配送地區及運費、海外關稅、首購贈品與售後服務。": "WUGONG shopping guide: ordering and payment, delivery areas and shipping fees, overseas duties, first-purchase gifts and after-sales service.",
+  "WUGONG 吾鋼線上商店：台灣手工鋼筆、天然漆與奇木鋼筆、日式滴入式鋼筆、手工墨水，以及藏娥 Chang’e 巴川紙筆記本與文具。": "WUGONG online shop: handmade fountain pens from Taiwan, urushi lacquer and exotic wood pens, Japanese eyedropper fountain pens, handmade inks, and Chang’e Tomoe River paper notebooks and stationery.",
+  "認識 WUGONG 吾鋼製筆工藝師陳冠維，以及吾鋼、藏娥 Chang’e 與旅鼠宅工坊的品牌故事、製筆工藝與漆藝創作。": "Meet Chen Kuan-Wei, pen maker and founder of WUGONG, and discover the stories, pen making and lacquer art behind WUGONG, Chang’e and Mellowisle Workshop.",
+  "鋼筆筆尖怎麼選？比較 WUGONG 吾鋼各款筆尖的特色、書寫方式、字跡粗細、材質尺寸與適用情境。": "How do you choose a fountain pen nib? Compare the characteristics, writing technique, line width, materials, dimensions and best uses of WUGONG nibs.",
+  "WUGONG 吾鋼官方 Facebook、Instagram、YouTube、Threads 與 LINE，以及鋼筆社團、筆聚與練字參考連結。": "Follow WUGONG on Facebook, Instagram, YouTube, Threads and LINE, and find fountain pen communities, pen meetups and handwriting references.",
   "WUGONG 吾鋼，來自台灣高雄的手工鋼筆品牌。融合金工、木作、銀雕與天然漆藝，創作兼具書寫性能與收藏價值的鋼筆及書寫器物。": "WUGONG is a handmade fountain pen brand from Kaohsiung, Taiwan. We combine metalwork, woodwork, silver carving and natural lacquer art to create fountain pens and writing instruments valued for both writing performance and collectability.",
   "官方社群": "Official Social Channels",
   "LINE 官方": "Official LINE Account",
