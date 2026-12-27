@@ -1,5 +1,5 @@
 import {validateSocial} from './homepage-social.js';
-import {youtubeId} from './content-model.js';
+import {youtubeId,sourceURL} from './content-model.js';
 export const textFields = [
  ['kicker','主視覺上方小標','#home .hero-kicker','HANDCRAFTED IN TAIWAN',14,'#d7b36a','sans'],
  ['title','主標題','#home h1','WUGONG',96,'#f5f1e8','serif'],
@@ -17,8 +17,20 @@ export const textFields = [
  ['craft','工藝介紹內容','#craft > p','真正的工藝不只是外觀，而是對每一道工序的堅持。\n從設計草圖開始，經過加工、研磨、組裝與細節修整，WUGONG 希望讓每一件作品，都能在時間中持續留下質感。',18,'#ddd2bf','sans']
 ];
 export const fonts={sans:'"Noto Sans TC",Arial,sans-serif',serif:'Georgia,"Noto Serif TC",serif',kai:'"標楷體",DFKai-SB,KaiTi,serif'};
-export function defaults(){return {logo:'/964161_0.jpg',image:'/28731.jpg',imagePosition:'center',overlay:52,background:'#111111',backgroundImage:'',sectionBackground:'#181818',media:[],texts:Object.fromEntries(textFields.map(([id,,,text,size,color,font])=>[id,{text,size,color,font}]))};}
+export function defaults(){return {logo:'/964161_0.jpg',image:'/28731.jpg',imagePosition:'center',overlay:52,background:'#111111',backgroundImage:'',sectionBackground:'#181818',media:[],imageLink:'',slideInterval:5,slides:[],texts:Object.fromEntries(textFields.map(([id,,,text,size,color,font])=>[id,{text,size,color,font}]))};}
 const bad=message=>{throw Object.assign(new Error(message),{status:400});};
+// Scheduled main photos: dates are whole days in Taiwan, and the last day is included.
+export const maxSlides=5;
+const taiwanDay=now=>new Date(now+8*3600000).toISOString().slice(0,10);
+export const slideActive=(s,now=Date.now())=>!!s.starts&&!!s.ends&&s.starts<=taiwanDay(now)&&taiwanDay(now)<=s.ends;
+export const slideState=(s,now=Date.now())=>!s.starts||!s.ends?'請設定刊登日期':slideActive(s,now)?'刊登中':taiwanDay(now)<s.starts?'尚未開始':'已下架（刊登期滿）';
+export const publicHomepage=(data,now=Date.now())=>({...data,config:{...data.config,slides:(data.config.slides||[]).filter(s=>slideActive(s,now))}});
+export function validateLink(value){
+ const text=typeof value==='string'?value.trim():'';if(!text)return '';if(text.length>1000)bad('連結請在 1000 字以內');
+ const site='https://wugong-pen.com';let url;try{url=new URL(text.startsWith('/')?site+text:text);}catch{bad('連結請使用本站路徑或完整的 https 網址');}
+ if(/^(www\.)?wugong-pen\.com$/.test(url.hostname)&&url.protocol==='https:')return url.pathname.replace(/^\/+/,'/')+url.search+url.hash;
+ return sourceURL(text);
+}
 export function validateHomepage(value){
  if(!value||typeof value!=='object'||Array.isArray(value))bad('首頁設定格式不正確');
  const color=v=>{if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))bad('請選擇有效的顏色');return v;};
@@ -34,7 +46,11 @@ export function validateHomepage(value){
   photos+=block.photos.length;if(photos>36)bad('首頁幻燈片照片合計最多 36 張');
   return {type:'slideshow',title:block.title,autoplay:block.autoplay,interval:block.interval,photos:block.photos.map(p=>{if(!p||!p.src||typeof p.caption!=='string'||p.caption.length>200)bad('請填寫有效照片及 200 字以內的說明');return {src:image(p.src),caption:p.caption};})};
  });
- return {logo:image(value.logo===undefined?'/964161_0.jpg':value.logo),image:image(value.image),imagePosition:value.imagePosition,overlay:value.overlay,background:color(value.background),backgroundImage:image(value.backgroundImage),sectionBackground:color(value.sectionBackground),media,texts,social:validateSocial(value.social)};
+ const place=v=>{if(!['center','top','bottom','left','right'].includes(v))bad('照片位置不正確');return v;},day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ const slideInterval=value.slideInterval??5;if(!Number.isInteger(slideInterval)||slideInterval<3||slideInterval>15)bad('主照片停留秒數請設定在 3 至 15 秒');
+ const slideList=value.slides??[];if(!Array.isArray(slideList)||slideList.length>maxSlides)bad('首頁主照片最多 6 張');
+ const slides=slideList.map((s,i)=>{const name='第 '+(i+2)+' 張主照片';if(!s||!s.src||typeof s.text!=='boolean'||!['cover','contain'].includes(s.fit)||typeof s.caption!=='string'||s.caption.length>200)bad(name+'設定不完整');if(!day(s.starts)||!day(s.ends))bad(name+'請設定刊登起訖日期');if(s.ends<s.starts)bad(name+'的結束日期不能早於開始日期');return {src:image(s.src),position:place(s.position),fit:s.fit,text:s.text,link:validateLink(s.link),caption:s.caption,starts:s.starts,ends:s.ends};});
+ return {logo:image(value.logo===undefined?'/964161_0.jpg':value.logo),image:image(value.image),imagePosition:value.imagePosition,overlay:value.overlay,background:color(value.background),backgroundImage:image(value.backgroundImage),sectionBackground:color(value.sectionBackground),media,imageLink:validateLink(value.imageLink),slideInterval,slides,texts,social:validateSocial(value.social)};
 }
 export function applyHomepage(config,root=document){
  const c=validateHomepage(config),body=root.querySelector('body'),hero=root.querySelector('#home');

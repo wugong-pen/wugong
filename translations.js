@@ -1,5 +1,8 @@
 // Reviewed storefront copy. Exact matches only; never modify submitted values.
 export const translations = {
+  "了解更多 →": "Learn more →",
+  "上一張照片": "Previous photo",
+  "下一張照片": "Next photo",
   "手工鋼筆・手工墨水・文具作品｜WUGONG 吾鋼": "Handmade Fountain Pens, Inks & Stationery | WUGONG",
   "鋼筆筆尖選購指南｜粗細與規格怎麼選｜WUGONG 吾鋼": "Fountain Pen Nib Guide: Choosing Width & Specifications | WUGONG",
   "WUGONG 吾鋼購物須知：訂購與付款、配送地區及運費、海外關稅、首購贈品與售後服務。": "WUGONG shopping guide: ordering and payment, delivery areas and shipping fees, overseas duties, first-purchase gifts and after-sales service.",

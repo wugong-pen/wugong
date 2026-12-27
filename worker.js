@@ -9,6 +9,7 @@ import {readInvoice,manageInvoice} from './manual-invoice.js';
 import {shippingRegions,shippingQuote,shippingStatements,startStoreMap,storeMapReturn,selectedStore,storeStatements} from './shipping.js';
 import {firstGiftQuote,firstGiftDetails,firstGiftKey,firstGiftStatements,firstSchema,giftPhone,giftNotice,memberFirstGifts} from './first-purchase.js';
 import {readHomepage,manageHomepage,retireHomepageCollections} from './homepage-store.js';
+import {publicHomepage} from './homepage-config.js';
 import {publicContent,manageContent} from './content-store.js';
 import {discountQuote,memberSelectableCoupons,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
 import {expireReservations,checkStock,reserveStatements} from './inventory.js';
@@ -416,7 +417,7 @@ async function api(request,env,url,ctx) {
   const path=url.pathname,method=request.method;
   if(path==='/api/nib-guides'&&method==='GET')return json({success:true,...await listGuides(env,url)});
   if(['/api/content','/api/content-entry'].includes(path)&&method==='GET')return json({success:true,...await publicContent(env,url)});
-  if(path==='/api/homepage'&&method==='GET')return json({success:true,...await readHomepage(env)});
+  if(path==='/api/homepage'&&method==='GET')return json({success:true,...publicHomepage(await readHomepage(env))});
   if(['/api/catalog','/api/categories'].includes(path)&&method==='GET')return json({success:true,...await publicCommerce(request,env,url)});
   if(path==='/api/payments/ecpay/notify')return notify(request,env);
   if(!['GET','HEAD'].includes(method)&&(request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')==='cross-site')) fail(403,'請從本站頁面操作');

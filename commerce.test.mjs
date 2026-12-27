@@ -581,3 +581,20 @@ test('coupons can be limited to one, two or all three brands',async()=>{
  assert.equal((await call('/api/admin/coupon','POST',{...base,code:'TWO',brands:['mellowisle'],version:1})).status,200);assert.equal(await discount('TWO',all),100);
  const menu=(await call('/api/checkout/coupons','GET',undefined,'member')).data.coupons;assert.equal(menu.find(c=>c.code==='THREE').brands.length,3);assert.ok(!('target' in menu[0]));sql.close();
 });
+
+test('main photo slideshow keeps the first photo and publishes the others only within their dates',async()=>{
+ const {publicHomepage,slideActive,validateLink}=await import('./homepage-config.js');const {call,sql}=setup();
+ const slide=o=>({src:'/28731.jpg',position:'center',fit:'cover',text:false,link:'',caption:'',starts:'2026-12-01',ends:'2026-12-31',...o});
+ // Taiwan midnight is 16:00 UTC on the previous day; the last day is included.
+ for(const [iso,active] of [['2026-11-30T15:59:59Z',false],['2026-11-30T16:00:00Z',true],['2026-12-31T15:59:59Z',true],['2026-12-31T16:00:00Z',false]])assert.equal(slideActive(slide(),Date.parse(iso)),active,iso);
+ assert.equal(validateLink('https://wugong-pen.com/article.html?id=1'),'/article.html?id=1');assert.equal(validateLink('//evil.test/x').startsWith('/evil.test'),true);assert.equal(validateLink('https://www.facebook.com/events/1'),'https://www.facebook.com/events/1');
+ for(const link of ['javascript:alert(1)','http://plain.test/','data:text/html,x'])assert.throws(()=>validateLink(link));
+ const config={...defaults(),imageLink:'/shop.html',slides:[slide({starts:'2020-01-01',ends:'2099-12-31',link:'/content.html?kind=events'}),slide({starts:'2020-01-01',ends:'2020-01-02'}),slide({starts:'2098-01-01',ends:'2099-01-01'})]};
+ const save=(c,version=0)=>call('/api/admin/homepage','POST',{config:c,version});
+ for(const slides of [[slide({starts:''})],[slide({ends:'2026-11-01'})],[slide({ends:'2026-02-30'})],[slide({src:''})],[slide({link:'javascript:alert(1)'})],Array(6).fill(slide())])assert.equal((await save({...config,slides})).status,400);
+ assert.equal((await save({...config,slideInterval:1})).status,400);assert.equal((await save({...config,slides:[slide({src:'/media/'+'0'.repeat(64)})]})).status,400);
+ assert.equal((await save(config)).status,200);
+ const open=(await call('/api/homepage','GET',undefined,'')).data.config;assert.equal(open.slides.length,1);assert.equal(open.image,config.image);assert.equal(open.slides[0].link,'/content.html?kind=events');
+ assert.equal((await call('/api/admin/homepage','GET')).data.config.slides.length,3);
+ assert.deepEqual(publicHomepage({config:{},version:1}).config.slides,[]);sql.close();
+});

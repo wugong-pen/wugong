@@ -1,6 +1,7 @@
 import {renderSocial,socialDefaults} from './homepage-social.js';
 import {applyHomepage} from './homepage-config.js';
 import {renderHomepageMedia} from './homepage-media.js';
+import {renderHero} from './homepage-hero.js';
 
 
 const shopBrandLinks = [...document.querySelectorAll('#shop .brand-nav a')];
@@ -22,10 +23,11 @@ for (const link of shopBrandLinks) link.addEventListener('click', event => {
 });
 updateShopBrandLink();
 
-function apply(config){renderSocial(config.social);applyHomepage(config);renderHomepageMedia(config.media||[]);}
+// Unfinished slides in the editor must not stop the rest of the preview from updating.
+function apply(config){renderSocial(config.social);applyHomepage({...config,slides:[],imageLink:'',slideInterval:5});renderHero(config,preview);renderHomepageMedia(config.media||[]);}
 const preview=new URLSearchParams(location.search).get('homepage-preview')==='1'&&parent!==window;
 if(preview){
- document.addEventListener('click',e=>{if(e.target.closest('#homepage-media'))return;e.preventDefault();e.stopImmediatePropagation();},true);
+ document.addEventListener('click',e=>{if(e.target.closest('#homepage-media,.hero-slide-controls button'))return;e.preventDefault();e.stopImmediatePropagation();},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
  addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='homepage-preview')return;try{apply(e.data.config);}catch{}});
  parent.postMessage({type:'homepage-ready'},location.origin);
