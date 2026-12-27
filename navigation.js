@@ -18,3 +18,13 @@ document.addEventListener('keydown',event=>{
   }
 });
 window.matchMedia('(max-width:1100px)').addEventListener('change',closeMenu);
+
+// The homepage keeps its own cart drawer count; every other page reads the saved cart here.
+if(document.getElementById('site-header')){
+  const showCartCount=()=>{
+    let cart=[];try{cart=JSON.parse(localStorage.getItem('wugongCart')||'[]');}catch{}
+    document.getElementById('cartCount').textContent=Array.isArray(cart)?cart.reduce((sum,item)=>sum+(Number(item?.quantity)||0),0):0;
+  };
+  showCartCount();
+  for(const type of ['storage','cartchange','pageshow'])window.addEventListener(type,showCartCount);
+}

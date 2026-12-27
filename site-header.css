@@ -1,0 +1,37 @@
+/* Shared public header. Values mirror the homepage header; keep both in step. */
+html { scroll-padding-top: 100px; }
+#site-header { position: sticky; top: 0; left: 0; z-index: 1000; box-sizing: border-box; width: 100%; height: auto; min-height: 0; margin: 0; padding: 18px 6%; display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 12px; background: rgba(15,15,15,.9); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 0; border-bottom: 1px solid rgba(255,255,255,.08); color: #f5f1e8; font: 19px/1.6 "Noto Sans TC", Arial, sans-serif; letter-spacing: 0; text-align: left; }
+#site-header *, #site-header *::before, #site-header *::after { box-sizing: border-box; }
+#site-header .brand { display: flex; align-items: center; gap: 14px; min-height: 0; margin: 0; text-decoration: none; }
+#site-header .brand img { width: 54px; height: 54px; object-fit: cover; border-radius: 50%; }
+#site-header .brand-name { font-family: Georgia, serif; font-size: 19px; letter-spacing: 3px; color: #d7b36a; }
+#site-header #site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 0; padding: 0; border: 0; font-size: 19px; }
+#site-header #site-nav a { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: #eee; font-size: 19px; font-weight: 400; letter-spacing: 0; white-space: nowrap; text-decoration: none; transition: .3s; }
+#site-header #site-nav a:hover { color: #d7b36a; }
+#site-header #site-nav .cart-link { color: #d7b36a; }
+#site-header .cart-count { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; margin-left: 4px; padding: 0 6px; border-radius: 20px; background: #d7b36a; color: #111; font-size: 14px; font-weight: bold; }
+#site-header .menu-toggle { display: none; }
+#site-header .language-switch { margin-left: 0; }
+#site-header .language-switch button { font: 14px/1.3 sans-serif; }
+#site-header a:focus-visible, #site-header .menu-toggle:focus-visible { outline: 2px solid #d7b36a; outline-offset: 4px; }
+@media (min-width: 1101px) and (max-width: 1450px) {
+  #site-header { padding-inline: 3%; gap: 10px; }
+  #site-header #site-nav { gap: 9px; }
+}
+@media (max-width: 1100px) {
+  #site-header { padding: 12px 5%; gap: 8px 16px; }
+  #site-header .brand img { width: 44px; height: 44px; }
+  #site-header .menu-toggle { display: block; width: auto; min-height: 44px; margin: 0 0 0 auto; padding: 8px; background: transparent; border: 1px solid #a58b5a; border-radius: 0; color: #eee; font: 17px/1.6 "Noto Sans TC", Arial, sans-serif; cursor: pointer; }
+  #site-header #site-nav { display: none; order: 2; width: 100%; gap: 4px 12px; max-height: 60dvh; overflow: auto; padding: 8px 0; }
+  #site-header #site-nav.is-open { display: flex; }
+  #site-header #site-nav a { padding: 4px 8px; }
+}
+@media (max-width: 600px) {
+  #site-header .brand-name { font-size: 15px; }
+  #site-header .language-switch button { font-size: 13px; }
+}
+@media (max-width: 480px) {
+  #site-header { gap: 8px; }
+  #site-header .brand { margin-right: auto; }
+  #site-header .menu-toggle { margin-left: 0; }
+}
