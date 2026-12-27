@@ -612,3 +612,14 @@ test('a listing deadline takes every variant off sale on time and can be lifted'
  assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:2,ends_at:past})).status,200);assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:3})).status,200);assert.equal(await shown(),0);
  assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:4,ends_at:''})).status,200);assert.equal(await shown(),2);assert.equal((await quote('timed-b')).total,500);sql.close();
 });
+
+test('a start time keeps every variant hidden until it arrives',async()=>{
+ const {sql,env,call}=setup(),at=ms=>new Date(Date.now()+ms).toISOString(),soon=at(3600000),later=at(7200000);sql.exec("INSERT OR IGNORE INTO nib_types VALUES ('A',1),('B',1)");
+ const base={family:'preset',name:'預定商品',category:'ink',price:500,active:1,images:[],version:0},save=(sku,variant,version,times)=>call('/api/admin/product','POST',{...base,sku,variant,version,...times}),shown=async()=>(await call('/api/catalog?family=preset')).data.products.length,quote=()=>catalogQuote(env,[{id:'preset-b',nib:'B',quantity:1}]),row=async()=>(await call('/api/admin/products?q=preset-b')).data.products[0];
+ assert.equal((await save('preset-a','A',0,{starts_at:at(-1000)})).status,400);assert.equal((await save('preset-a','A',0,{starts_at:'soon'})).status,400);assert.equal((await save('preset-a','A',0,{starts_at:later,ends_at:soon})).status,400);
+ assert.equal((await save('preset-a','A',0,{starts_at:soon,ends_at:later})).status,200);assert.equal((await save('preset-b','B',0)).status,200);
+ assert.equal(await shown(),0);await assert.rejects(quote(),/已下架/);let p=await row();assert.equal(p.starts_at,soon);assert.equal(p.ends_at,later);assert.equal(p.ended,false);
+ sql.prepare('UPDATE product_opening SET starts_at=?').run(at(-1000));assert.equal(await shown(),2);assert.equal((await quote()).total,500);assert.equal((await row()).starts_at,'');
+ const quoted=(await quote()).items;sql.prepare('UPDATE product_opening SET starts_at=?').run(soon);await assert.rejects(env.DB.batch(catalogGuards(env,quoted)));
+ assert.equal((await save('preset-a','A',1,{starts_at:''})).status,200);assert.equal(await shown(),2);assert.equal((await row()).ends_at,later);sql.close();
+});

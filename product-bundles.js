@@ -10,13 +10,13 @@ export const bundleRecipes={
 };
 export const notebookSkus=[...notebookSingles,...Object.keys(bundleRecipes).filter(s=>s.startsWith('change-tr-'))];
 export const mugSkus=['change-mug-single','change-mug-pair'];
-// A listing deadline covers every variant of a product. No row means the product stays listed.
+// Listing times cover every variant of a product. No row means no start time or no deadline.
 const listingReady=new WeakSet();
 export async function listingSchema(env){
  if(listingReady.has(env.DB))return;
- await env.DB.prepare('CREATE TABLE IF NOT EXISTS product_listing(family TEXT PRIMARY KEY,ends_at TEXT NOT NULL)').run();listingReady.add(env.DB);
+ await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS product_listing(family TEXT PRIMARY KEY,ends_at TEXT NOT NULL)'),env.DB.prepare('CREATE TABLE IF NOT EXISTS product_opening(family TEXT PRIMARY KEY,starts_at TEXT NOT NULL)')]);listingReady.add(env.DB);
 }
-export const listingOpen=family=>`NOT EXISTS(SELECT 1 FROM product_listing l WHERE l.family=${family} AND l.ends_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
+export const listingOpen=family=>`(NOT EXISTS(SELECT 1 FROM product_listing l WHERE l.family=${family} AND l.ends_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND NOT EXISTS(SELECT 1 FROM product_opening o WHERE o.family=${family} AND o.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')))`;
 export async function bundleParts(env,sku){
  const recipe=bundleRecipes[sku];if(!recipe)return null;await listingSchema(env);
  return Promise.all(recipe.map(async part=>{
