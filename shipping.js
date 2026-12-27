@@ -1,4 +1,5 @@
 import {COUNTRY_CODES} from './countries.js';
+import {FIRST_SHIPPING_OVERSEAS} from './first-purchase.js';
 export const TW_FREE_SHIPPING_MINIMUM=3000;
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 export async function shippingSchema(env){
@@ -25,14 +26,17 @@ export async function shippingSchema(env){
  ]);
 }
 export async function shippingRegions(env,admin=false){await shippingSchema(env);const rows=(await env.DB.prepare('SELECT * FROM shipping_regions ORDER BY country').all()).results;return admin?rows:rows.filter(r=>r.enabled).map(({country,fee})=>({country,fee,...(country==='TW'?{freeOver:TW_FREE_SHIPPING_MINIMUM}:{})}));}
-export async function shippingQuote(env,q,country,required=false){
+export async function shippingQuote(env,q,country,required=false,firstShipping=false){
  await shippingSchema(env);const row=await env.DB.prepare('SELECT * FROM shipping_regions WHERE country=?').bind(country||'').first();
  const reason=!country?'請選擇收件國家／地區':!row?.enabled?'此地區尚未開放配送':row.fee===null?'此地區運費尚未確認，請聯絡我們':'保留';
  const ready=!!row?.enabled&&Number.isSafeInteger(row.fee)&&row.fee>=0;
  if(required&&!ready)fail(400,reason);
  if(country&&country!=='TW'&&(q.items.some(i=>i.category==='ink')||q.coupon?.kind==='gift'&&q.coupon.gift_kind==='ink'))fail(400,'墨水（含贈品）僅寄送台灣，請移除墨水商品或更換優惠券後再結帳');
  q.shippingBaseFee=row?.fee??null;q.shippingFreeOver=country==='TW'?TW_FREE_SHIPPING_MINIMUM:null;
- q.shippingFee=ready?(country==='TW'&&q.total>=TW_FREE_SHIPPING_MINIMUM?0:row.fee):null;q.shippingReady=ready;q.shippingMessage=ready?'':reason;q.shippingVersion=row?.version||0;q.shippingCountry=country||'';
+ q.shippingFee=ready?(country==='TW'&&q.total>=TW_FREE_SHIPPING_MINIMUM?0:row.fee):null;
+ // First Mellowisle purchase: Taiwan delivery is free, overseas delivery is reduced by a fixed amount.
+ q.firstShippingDiscount=ready&&firstShipping?(country==='TW'?q.shippingFee:Math.min(FIRST_SHIPPING_OVERSEAS,q.shippingFee)):0;if(ready)q.shippingFee-=q.firstShippingDiscount;
+ q.shippingReady=ready;q.shippingMessage=ready?'':reason;q.shippingVersion=row?.version||0;q.shippingCountry=country||'';
  if(ready)q.total+=q.shippingFee;
  return q;
 }

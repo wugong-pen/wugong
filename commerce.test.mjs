@@ -71,8 +71,10 @@ test('homepage saves persist, require admin and same origin, reject invalid sett
  assert.equal((await call('/?homepage-preview=1','GET',undefined,'')).status,303);
  sql.close();
 });
+const giftCart={items:[{category:'pen',categoryIds:['wugong-wood','wugong'],price:1000,quantity:1}]};
+// Seed products belong to WUGONG, as every listed product on the live site has a brand.
 function setup(){const sql=new DatabaseSync(':memory:');sql.exec('CREATE TABLE orders(id INTEGER PRIMARY KEY,order_number TEXT UNIQUE,customer_name TEXT,phone TEXT,email TEXT,address TEXT,shipping TEXT,payment TEXT,note TEXT,items TEXT,total INTEGER,status TEXT,created_at TEXT)');for(const f of ['schema-members.sql','schema-admin.sql','schema-checkout.sql','schema-payments.sql','schema-commerce.sql','schema-homepage.sql','seed-inventory-staging.sql','seed-products.sql'])sql.exec(readFileSync(new URL(f,import.meta.url),'utf8'));
- sql.exec(readFileSync(new URL('schema-modules.sql',import.meta.url),'utf8'));sql.exec(readFileSync(new URL('schema-categories-gifts.sql',import.meta.url),'utf8'));sql.exec("UPDATE product_families SET confirmed=1; UPDATE inventory SET available=5 WHERE sku LIKE 'body-%';");
+ sql.exec(readFileSync(new URL('schema-modules.sql',import.meta.url),'utf8'));sql.exec(readFileSync(new URL('schema-categories-gifts.sql',import.meta.url),'utf8'));sql.exec("UPDATE product_families SET confirmed=1; UPDATE inventory SET available=5 WHERE sku LIKE 'body-%'; INSERT OR IGNORE INTO product_categories(sku,category_id) SELECT sku,'wugong-wood' FROM products;");
  const DB={prepare(q){let params=[];return{bind(...v){params=v;return this;},async first(){return sql.prepare(q).get(...params)||null;},async all(){return{results:sql.prepare(q).all(...params)};},async run(){return{meta:{changes:sql.prepare(q).run(...params).changes}};}};},async batch(ss){sql.exec('BEGIN');try{const r=[];for(const s of ss)r.push(await s.run());sql.exec('COMMIT');return r;}catch(e){sql.exec('ROLLBACK');throw e;}}};
  for(const id of ['owner','customer'])sql.prepare('INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id,id+'@example.test','password-hash',id,'1990-01-01','TW','','',1,'2026-09-14','2026-09-14');sql.exec("INSERT INTO admin_members VALUES ('owner',1,'now')");const token='a'.repeat(64),hash=createHash('sha256').update(token).digest('hex');sql.prepare('INSERT INTO admin_sessions VALUES (?,?,?,?)').run(hash,'owner','password-hash',Math.floor(Date.now()/1000)+3600);sql.prepare('INSERT INTO member_sessions VALUES (?,?,?)').run(hash,'customer',Math.floor(Date.now()/1000)+3600);
  const env={DB,APP_ENV:'staging',PAYMENT_ORIGIN:'https://wugong-test.wugong-pen.workers.dev',BANK_TEST_CONFIG:JSON.stringify({bank:'test',code:'test',branch:'test',holder:'test',account:'test',days:3})};
@@ -123,6 +125,7 @@ test('YouTube embed parser accepts video identifiers and rejects arbitrary embed
 
 test('brand categories reach public pages, copied products and coupon eligibility without losing ink restrictions',async()=>{
  const {sql,env,call}=setup();assert.equal((await call('/api/categories','GET',undefined,'')).data.categories.length,8);
+ sql.exec('DELETE FROM product_categories');
  assert.equal((await call('/api/admin/categories','POST',{name:'非法',version:0},'member')).status,403);
  const created=await call('/api/admin/categories','POST',{name:'新系列',parent:'wugong',kind:'ink',version:0});assert.equal(created.status,200);const id=created.data.id;
  assert.equal((await call('/api/admin/categories','POST',{name:'子子分類',parent:id,kind:'pen',version:0})).status,400);
@@ -214,9 +217,11 @@ test('first pen gift settings are editable, region-safe, atomic and shared acros
  assert.equal(quote.data.firstGiftReason,'enterPhone');
  assert.equal((await call('/api/checkout/quote','POST',{items},'member')).data.firstGiftReason,'country');
  sql.exec(`INSERT INTO orders(order_number,items,status) VALUES ('INK-ONLY','[{"category":"ink"}]','completed'); INSERT INTO member_orders VALUES ('INK-ONLY','customer','TW','ink-only-history')`);
+ // Any earlier WUGONG / Chang'e product, ink included, now ends the first-purchase offer.
+ assert.equal((await call('/api/member/coupons','GET',undefined,'member')).data.state,'ineligible');sql.exec("DELETE FROM member_orders WHERE order_number='INK-ONLY'; DELETE FROM orders WHERE order_number='INK-ONLY'");
  assert.equal((await call('/api/member/coupons','GET',undefined,'member')).data.state,'available');
  assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',phone:'0900000000'},'member')).data.firstGift.kind,'ink');
- assert.equal(await firstGiftQuote(env,[{category:'ink'}],'customer','TW'),null);
+ assert.equal(await firstGiftQuote(env,{items:[{category:'pen',categoryIds:['mellowisle-pens','mellowisle'],price:2200,quantity:1}]},'customer','TW'),null);
  const changed={...settings[0],title:'春季首購',description:'限定墨水一瓶'};assert.equal((await call('/api/admin/first-purchase','POST',changed)).status,200);assert.equal((await call('/api/admin/first-purchase','POST',changed)).status,409);
  const staleOrder={items,customer:{name:'顧客',phone:'0900000000',address:'地址',country:'TW'},payment:'bank',expectedTotal:quote.data.total,expectedFirstGift:quote.data.firstGiftKey};
  assert.match((await call('/api/order','POST',staleOrder,'member',{'Idempotency-Key':'stale-first-gift-order'})).data.error,/首購贈品已變更/);
@@ -230,7 +235,7 @@ test('first pen gift settings are editable, region-safe, atomic and shared acros
  const retry=await call('/api/checkout/quote','POST',{items,country:'TW'},'member');assert.equal(retry.data.firstGift.description,'另一瓶墨水');
  assert.equal((await call('/api/member/coupons','GET',undefined,'member')).data.state,'available');
  // Two orders quoted before either writes must not both claim the gift.
- const a=await firstGiftQuote(env,retry.data.items,'customer','TW'),b=await firstGiftQuote(env,retry.data.items,'customer','JP');
+ const a=await firstGiftQuote(env,retry.data,'customer','TW'),b=await firstGiftQuote(env,retry.data,'customer','JP');
  const create=number=>[env.DB.prepare("INSERT INTO orders(order_number,items,status) VALUES (?,'[]','pending')").bind(number),...firstGiftStatements(env,number==='RACE-A'?a:b,'customer',number,'+886900000000')];await env.DB.batch(create('RACE-A'));await assert.rejects(()=>env.DB.batch(create('RACE-B')));assert.equal(sql.prepare("SELECT count(*) n FROM orders WHERE order_number='RACE-B'").get().n,0);
  assert.equal(sql.prepare('SELECT count(*) n FROM first_purchase_claims WHERE member_id=?').get('customer').n,1);
  sql.exec("CREATE TRIGGER fail_first_audit BEFORE INSERT ON commerce_audit WHEN NEW.action='coupon.first-purchase' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END");assert.equal((await call('/api/admin/first-purchase','POST',{...changed,version:2,active:0})).status,500);assert.equal((await call('/api/admin/first-purchase')).data.settings[0].active,1);sql.close();
@@ -272,8 +277,8 @@ test('first gifts are held until administrator completes, never touch gift stock
  assert.equal((await firstGiftForOrder(env,number)).state,'reserved');assert.match(sql.prepare('SELECT note FROM orders WHERE order_number=?').get(number).note,/如贈品送完/);
  for(const row of before){const after=sql.prepare('SELECT * FROM inventory WHERE sku=?').get(row.sku);assert.equal(after.available,row.available-(row.sku==='body-product-fuji'?1:0));assert.equal(after.sold,row.sold);}
  const otherMember='other-account';
- assert.equal(await firstGiftQuote(env,[{category:'pen'}],otherMember,'TW','','+886 912 345 678'),null);
- assert.ok(await firstGiftQuote(env,[{category:'pen'}],otherMember,'TW','','0912345679'));
+ assert.equal(await firstGiftQuote(env,giftCart,otherMember,'TW','','+886 912 345 678'),null);
+ assert.ok(await firstGiftQuote(env,giftCart,otherMember,'TW','','0912345679'));
  // Start bank transfer (without a report), then cancel through the authenticated admin route.
  assert.equal((await call('/api/payments/start','POST',{orderNumber:number},'member')).status,200);
  const cancel={orderNumber:number,expectedStatus:'pending',status:'cancelled'};
@@ -283,8 +288,8 @@ test('first gifts are held until administrator completes, never touch gift stock
  assert.equal((await call('/api/admin/order/status','POST',cancel)).status,409);
  assert.deepEqual(sql.prepare('SELECT * FROM inventory ORDER BY sku').all(),before);
  assert.equal((await firstGiftForOrder(env,number)).state,'released');assert.equal(sql.prepare('SELECT count(*) n FROM first_purchase_claims').get().n,0);
- assert.ok(await firstGiftQuote(env,[{category:'pen'}],'customer','TW','','0912345678'));
- assert.ok(await firstGiftQuote(env,[{category:'pen'}],otherMember,'TW','','+886912345678'));
+ assert.ok(await firstGiftQuote(env,giftCart,'customer','TW','','0912345678'));
+ assert.ok(await firstGiftQuote(env,giftCart,otherMember,'TW','','+886912345678'));
  const again=await call('/api/order','POST',order,'member',{'Idempotency-Key':'gift-lifecycle-00002'});assert.equal(again.status,200);const number2=again.data.orderNumber;
  assert.equal((await call('/api/payments/start','POST',{orderNumber:number2},'member')).status,200);
  const row=sql.prepare('SELECT * FROM orders WHERE order_number=?').get(number2);await settlePayment(env,row,'paypal','gift-test-transaction');
@@ -295,16 +300,16 @@ test('first gifts are held until administrator completes, never touch gift stock
  const complete={orderNumber:number2,expectedStatus:'shipped',status:'completed'};
  assert.equal((await call('/api/admin/order/status','POST',complete)).status,500);assert.equal((await firstGiftForOrder(env,number2)).state,'reserved');sql.exec('DROP TRIGGER gift_audit_failure');
  assert.equal((await call('/api/admin/order/status','POST',complete)).status,200);assert.equal((await firstGiftForOrder(env,number2)).state,'received');
- assert.equal(await firstGiftQuote(env,[{category:'pen'}],otherMember,'TW','','+886912345678'),null);
+ assert.equal(await firstGiftQuote(env,giftCart,otherMember,'TW','','+886912345678'),null);
  // A completed order cancelled by a verified refund workflow must release eligibility even with a retained receipt.
  sql.prepare("UPDATE orders SET status='cancelled' WHERE order_number=?").run(number2);
- assert.ok(await firstGiftQuote(env,[{category:'pen'}],'customer','TW','','+886912345678'));
+ assert.ok(await firstGiftQuote(env,giftCart,'customer','TW','','+886912345678'));
  assert.equal(sql.prepare('SELECT count(*) n FROM payment_receipts').get().n,1);assert.equal(sql.prepare('SELECT count(*) n FROM first_purchase_gifts').get().n,2);
  sql.close();
 });
 
 test('different accounts quoted before either writes cannot reserve the same phone twice',async()=>{
- const {sql,env}=setup();await firstSchema(env);const gift=await firstGiftQuote(env,[{category:'pen'}],'customer','TW','','0912345678');
+ const {sql,env}=setup();await firstSchema(env);const gift=await firstGiftQuote(env,giftCart,'customer','TW','','0912345678');
  const statements=(number,member)=>[env.DB.prepare("INSERT INTO orders(order_number,status) VALUES (?,'pending')").bind(number),...firstGiftStatements(env,gift,member,number,'+886912345678')];
  await env.DB.batch(statements('PHONE-A','customer'));
  await assert.rejects(()=>env.DB.batch(statements('PHONE-B','other-account')));
@@ -318,7 +323,7 @@ test('different accounts quoted before either writes cannot reserve the same pho
 test('legacy phone history is indexed and safe cancellation cannot release uncertain or reported payments',async()=>{
  const {sql,env,call}=setup();await firstSchema(env);
  sql.exec("INSERT INTO orders(order_number,phone,status) VALUES ('LEGACY','0912-345-678','completed'); INSERT INTO member_orders VALUES ('LEGACY','customer','TW','legacy-gift-key'); INSERT INTO first_purchase_gifts VALUES ('LEGACY','首購','墨水','ink','TW')");
- assert.equal(await firstGiftQuote(env,[{category:'pen'}],'new-account','TW','','+886912345678'),null);
+ assert.equal(await firstGiftQuote(env,giftCart,'new-account','TW','','+886912345678'),null);
  const first={code:'ONCE',title:'一次',description:'筆記本',kind:'other',region:'all',active:1,version:0};assert.equal((await call('/api/admin/first-coupons','POST',first)).status,200);
  const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];const order={items,customer:{name:'顧客',phone:'0912345679',address:'地址',country:'TW'},payment:'bank',expectedTotal:120000};
  // Existing buyer still purchases normally, with no extra gift.
@@ -535,7 +540,7 @@ test('physical card verification, best monetary discount, gift compatibility, br
  sql.close();
 });
 test('qualifying checkout snapshot enforces card registration at real paid shipment and unlocks later quote',async()=>{
- const {sql,call}=setup();sql.prepare("INSERT INTO product_categories(sku,category_id) VALUES ('product-fuji','wugong-traditional')").run();
+ const {sql,call}=setup();sql.prepare("INSERT OR REPLACE INTO product_categories(sku,category_id) VALUES ('product-fuji','wugong-traditional')").run();
  const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];
  const quoted=await call('/api/checkout/quote','POST',{items,country:'TW',phone:'0912345678'},'member');assert.equal(quoted.status,200,JSON.stringify(quoted.data));assert.equal(quoted.data.memberCard.qualifies,true);assert.equal(quoted.data.memberCardDiscount,0);
  const order=await call('/api/order','POST',{customer:{name:'Test',country:'TW',address:'Test',phone:'0912345678'},items,payment:'bank',expectedTotal:quoted.data.total},'member',{'Idempotency-Key':'physical-card-checkout-01'});assert.equal(order.status,200,JSON.stringify(order.data));
@@ -622,4 +627,63 @@ test('a start time keeps every variant hidden until it arrives',async()=>{
  sql.prepare('UPDATE product_opening SET starts_at=?').run(at(-1000));assert.equal(await shown(),2);assert.equal((await quote()).total,500);assert.equal((await row()).starts_at,'');
  const quoted=(await quote()).items;sql.prepare('UPDATE product_opening SET starts_at=?').run(soon);await assert.rejects(env.DB.batch(catalogGuards(env,quoted)));
  assert.equal((await save('preset-a','A',1,{starts_at:''})).status,200);assert.equal(await shown(),2);assert.equal((await row()).ends_at,later);sql.close();
+});
+
+function offerShop(){
+ const shop=setup(),{sql,call}=shop;
+ sql.exec("INSERT OR IGNORE INTO categories(id,name,parent,kind) VALUES ('mellowisle','旅鼠宅工坊',NULL,NULL),('mellowisle-pens','精選鋼筆','mellowisle','pen')");
+ sql.exec("UPDATE product_categories SET category_id='mellowisle-pens' WHERE sku='product-egypt'; UPDATE product_categories SET category_id='change-notebooks' WHERE sku='product-huangshan'");
+ const price=(sku,n)=>sql.prepare('UPDATE products SET price=? WHERE sku=?').run(n,sku);price('product-fuji',300);price('product-huangshan',200);price('product-egypt',100);
+ const item=sku=>({id:sku,nib:sql.prepare('SELECT variant FROM products WHERE sku=?').get(sku).variant,quantity:1});
+ const [w,c,m]=['product-fuji','product-huangshan','product-egypt'].map(item);
+ const quote=async(items,country='TW',extra={})=>{const r=await call('/api/checkout/quote','POST',{items,country,phone:country==='TW'?'0912345678':'+819012345678',...extra},'member');assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
+ let n=0;const order=async(items,country='TW',extra={})=>{const q=await quote(items,country,extra);return call('/api/order','POST',{items,customer:{name:'顧客',phone:country==='TW'?'0912345678':'+819012345678',address:'地址',country},payment:country==='TW'?'bank':'paypal_invoice',expectedTotal:q.total,expectedFirstGift:q.firstGiftKey,...extra},'member',{'Idempotency-Key':'first-offer-order-'+(++n)+'-xx'});};
+ return {...shop,w,c,m,price,quote,order};
+}
+test('first gift needs NT$500 of WUGONG and Chang’e goods after discounts, never counting Mellowisle',async()=>{
+ const {sql,w,c,m,price,quote}=offerShop();
+ let q=await quote([w]);assert.equal(q.firstGift,null);assert.equal(q.firstGiftReason,'minimum');
+ q=await quote([w,c]);assert.equal(q.firstGift.kind,'ink');assert.equal(q.total,560);assert.equal(q.firstShippingDiscount,0);
+ q=await quote([w,c],'JP');assert.equal(q.firstGift.kind,'other');assert.equal(q.shippingFee,500);
+ price('product-egypt',5000);q=await quote([m]);assert.equal(q.firstGift,null);assert.equal(q.firstGiftReason,'brand');
+ price('product-egypt',400);q=await quote([w,m]);assert.equal(q.firstGift,null);
+ sql.exec("INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active) VALUES ('OFF1','fixed',1,0,1,'all','','2020-01-01','2099-01-01',10,1)");
+ assert.equal((await quote([w,c],'TW',{coupon:'OFF1'})).firstGift,null);
+ price('product-fuji',301);assert.equal((await quote([w,c],'TW',{coupon:'OFF1'})).firstGift.kind,'ink');sql.close();
+});
+test('Mellowisle first purchase ships free in Taiwan, takes NT$60 off overseas and stacks with the gift',async()=>{
+ const {sql,call,w,c,m,price,quote,order}=offerShop();
+ let q=await quote([m]);assert.equal(q.shippingFee,0);assert.equal(q.firstShippingDiscount,60);assert.equal(q.total,100);
+ q=await quote([m],'JP');assert.equal(q.shippingFee,440);assert.equal(q.total,540);
+ q=await quote([w,c,m]);assert.equal(q.firstGift.kind,'ink');assert.equal(q.shippingFee,0);assert.equal(q.total,600);
+ q=await quote([w,c,m],'JP');assert.equal(q.firstGift.kind,'other');assert.equal(q.total,1040);
+ price('product-egypt',3000);q=await quote([m]);assert.equal(q.firstShippingDiscount,0);assert.equal(q.firstShippingReason,'free');assert.equal(q.total,3000);price('product-egypt',100);
+ assert.equal((await quote([m],'TW',{phone:''})).firstShippingReason,'enterPhone');
+ const both=await order([w,c,m]);assert.equal(both.status,200,JSON.stringify(both.data));const number=both.data.orderNumber;
+ const saved=sql.prepare('SELECT total,note FROM orders WHERE order_number=?').get(number);assert.equal(saved.total,600);assert.match(saved.note,/首購免運券折抵 NT\$60/);assert.match(saved.note,/首購贈品/);
+ assert.equal(sql.prepare('SELECT fee FROM order_shipping WHERE order_number=?').get(number).fee,0);
+ const wallet=(await call('/api/member/coupons','GET',undefined,'member')).data;assert.equal(wallet.state,'reserved');assert.equal(wallet.shippingState,'reserved');
+ q=await quote([w,c,m]);assert.equal(q.firstGift,null);assert.equal(q.firstShippingReason,'reserved');assert.equal(q.total,660);
+ sql.prepare("UPDATE orders SET status='cancelled' WHERE order_number=?").run(number);
+ q=await quote([w,c,m]);assert.equal(q.total,600);assert.equal(q.firstGift.kind,'ink');sql.close();
+});
+test('each brand group keeps its own first purchase, including older snapshots without brands',async()=>{
+ const {sql,w,c,m,quote,order}=offerShop();
+ const mellow=await order([m],'JP');assert.equal(mellow.status,200,JSON.stringify(mellow.data));assert.equal(sql.prepare('SELECT total FROM orders').get().total,540);
+ assert.equal((await quote([w,c])).firstGift.kind,'ink');assert.equal((await quote([m])).shippingFee,60);
+ sql.exec("UPDATE orders SET status='cancelled'");
+ const add=(number,items)=>{sql.prepare("INSERT INTO orders(order_number,items,status) VALUES (?,?,'completed')").run(number,JSON.stringify(items));sql.prepare('INSERT INTO member_orders VALUES (?,?,?,?)').run(number,'customer','TW',number);};
+ add('OLD-W',[{id:'product-fuji'}]);assert.equal((await quote([w,c])).firstGiftReason,'ineligible');assert.equal((await quote([m])).shippingFee,0);
+ sql.exec("DELETE FROM member_orders WHERE order_number='OLD-W'");
+ add('OLD-M',[{id:'product-egypt'}]);assert.equal((await quote([w,c])).firstGift.kind,'ink');assert.equal((await quote([m])).firstShippingReason,'ineligible');sql.close();
+});
+test('the shipping offer is limited to one member and one phone, and tampered totals are rejected',async()=>{
+ const {sql,call,m,quote,order}=offerShop();
+ const low=await call('/api/order','POST',{items:[m],customer:{name:'顧客',phone:'0912345678',address:'地址',country:'JP'},payment:'paypal_invoice',expectedTotal:100},'member',{'Idempotency-Key':'first-offer-tampered-1'});assert.notEqual(low.status,200);
+ assert.equal((await order([m])).status,200);
+ sql.exec("UPDATE member_orders SET member_id='owner'; UPDATE first_shipping_claims SET member_id='owner'");
+ let q=await quote([m]);assert.equal(q.firstShippingReason,'phone');assert.equal(q.shippingFee,60);
+ q=await quote([m],'TW',{phone:'0987654321'});assert.equal(q.shippingFee,0);
+ // Two orders in flight for the same member: only one row can hold the offer.
+ assert.throws(()=>sql.exec("INSERT INTO first_shipping_claims VALUES ('owner','X','+886900000001',60)"),/UNIQUE/);sql.close();
 });

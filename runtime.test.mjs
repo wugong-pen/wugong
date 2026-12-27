@@ -93,7 +93,7 @@ test('Cloudflare runtime supports password hashing and D1 membership',async()=>{
   const uploaded=await mf.dispatchFetch('https://shop.test/api/admin/images',{method:'POST',headers:{...adminHeaders,'Content-Type':'image/png'},body:png});assert.equal(uploaded.status,200);const uploadedData=await uploaded.json();const media=await mf.dispatchFetch('https://shop.test'+uploadedData.url);assert.deepEqual(new Uint8Array(await media.arrayBuffer()),png);
   // D1 serializes competing gift reservations, including different accounts sharing a phone.
   const giftEnv={DB:db};
-  const gift=await firstGiftQuote(giftEnv,[{category:'pen'}],'phone-runtime-a','TW','','0912345678');assert.ok(gift);
+  const gift=await firstGiftQuote(giftEnv,{items:[{category:'pen',categoryIds:['wugong'],price:1000,quantity:1}]},'phone-runtime-a','TW','','0912345678');assert.ok(gift);
   const giftBatch=(number,member)=>[
    db.prepare("INSERT INTO orders(order_number,status,phone) VALUES (?,'pending','0912345678')").bind(number),
    ...firstGiftStatements(giftEnv,gift,member,number,'+886912345678')
@@ -108,7 +108,7 @@ test('Cloudflare runtime supports password hashing and D1 membership',async()=>{
   assert.equal((await firstGiftForOrder(giftEnv,held.order_number)).state,'received');
   await db.prepare("UPDATE orders SET status='cancelled' WHERE order_number=?").bind(held.order_number).run();
   assert.equal((await db.prepare('SELECT count(*) n FROM first_purchase_claims WHERE order_number=?').bind(held.order_number).first()).n,0);
-  assert.ok(await firstGiftQuote(giftEnv,[{category:'pen'}],'phone-runtime-new','TW','','+886 912345678'));
+  assert.ok(await firstGiftQuote(giftEnv,{items:[{category:'pen',categoryIds:['wugong'],price:1000,quantity:1}]},'phone-runtime-new','TW','','+886 912345678'));
   await shippingSchema({DB:db});
   await db.prepare("UPDATE shipping_regions SET enabled=1,fee=1600 WHERE country='US'").run();
   const shipping=await shippingQuote({DB:db},{items:[{category:'pen'}],total:1000},'US',true);assert.equal(shipping.total,2600);

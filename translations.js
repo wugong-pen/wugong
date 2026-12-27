@@ -624,3 +624,36 @@ Object.assign(translations,{"鋼筆旅鼠宅工坊｜品牌沿革": "Mellowisle 
 Object.assign(translations,{"職人陳冠維｜吾鋼 WUGONG 製筆工藝師": "Chen Kuan-Wei | Pen Maker and Artisan, WUGONG", "製筆工藝創作、傳統漆藝、金工。吾鋼、藏娥、宅工坊品牌職人。": "Pen making, traditional lacquer art and metalwork. The artisan behind WUGONG, Chang’e and Mellowisle Workshop.", "陳冠維　1988年　臺中縣出生": "Chen Kuan-Wei (陳冠維), born in Taichung County, Taiwan, in 1988", "【學歷】\n國立高雄科技大學 金融系碩士": "Education\nMaster’s degree in Finance, National Kaohsiung University of Science and Technology", "【專長】\n製筆工藝創作、傳統漆藝、金工": "Specialties\nPen making, traditional lacquer art and metalwork", "【品牌】\n吾鋼、藏娥、宅工坊": "Brands\nWUGONG, Chang’e and Mellowisle Workshop", "【社團經歷】\n中華民國形象研究發展協會 副祕書長\n高雄文化設計發展協會 第三屆秘書長\n台灣藝術家總會 副祕書長\n台灣漆藝協會 會員": "Professional Associations\nDeputy Secretary-General, Image Research and Development Association, R.O.C. (中華民國形象研究發展協會)\nSecretary-General (3rd term), Kaohsiung Cultural Design Development Association (高雄文化設計發展協會)\nDeputy Secretary-General, Taiwan Artists Association (台灣藝術家總會)\nMember, Taiwan Lacquer Art Association (台灣漆藝協會)", "【Facebook 社團管理員】\n鋼筆旅鼠本部連、筆聚、筆瘋堂\n重疫區 Racoon Cityin 鼠團\n木工創作、DIY交流園地\n台灣文創手作課程交流": "Facebook Group Administrator\nFountain pen groups: 鋼筆旅鼠本部連, 筆聚, 筆瘋堂, 重疫區 Racoon Cityin 鼠團\nWoodworking and DIY group: 木工創作、DIY交流園地\nTaiwan craft workshop group: 台灣文創手作課程交流", "【展覽經歷】\n2018年　高雄歷史博物館漆器聯展\n2019年　台南美術設計協會聯展\n2021年　陳清輝漆藝師生聯展（豐原漆藝館）\n2022年　高雄文化設計協會生肖展（高師大116藝文中心）\n2023年　高雄文化設計協會生肖展（高雄文化中心）\n2023年　陳清輝漆藝傳習聯展（豐原漆藝館）\n2024年　陳清輝漆藝傳習聯展（豐原漆藝館）\n2025年　台灣漆藝協會聯展（葫蘆墩文化中心）\n2026年　三維意境聯展（2013藝術空間）\n2026年　海峽兩岸藝術名家邀請展（張榮發基金會）\n2026年　陳清輝傳習聯展（大墩文化中心）\n2026年　台灣漆藝協會會員聯展＜髹光•續語＞（南投工藝中心）": "Exhibitions\n2018  Lacquerware Group Exhibition, Kaohsiung Museum of History\n2019  Tainan Art and Design Association Group Exhibition\n2021  Chen Ching-Hui Lacquer Art Teacher and Student Exhibition, Fengyuan Lacquer Art Museum\n2022  Kaohsiung Cultural Design Association Zodiac Exhibition, 116 Art Center, National Kaohsiung Normal University\n2023  Kaohsiung Cultural Design Association Zodiac Exhibition, Kaohsiung Cultural Center\n2023  Chen Ching-Hui Lacquer Art Apprenticeship Exhibition, Fengyuan Lacquer Art Museum\n2024  Chen Ching-Hui Lacquer Art Apprenticeship Exhibition, Fengyuan Lacquer Art Museum\n2025  Taiwan Lacquer Art Association Group Exhibition, Huludun Cultural Center\n2026  Three-Dimensional Artistic Conception Group Exhibition (三維意境聯展), 2013 Art Space\n2026  Cross-Strait Master Artists Invitational Exhibition, Chang Yung-Fa Foundation\n2026  Chen Ching-Hui Apprenticeship Exhibition, Dadun Cultural Center\n2026  Taiwan Lacquer Art Association Members’ Exhibition (髹光•續語), Nantou Craft Center"});
 
 patterns.unshift(['已套用生日優惠券，折抵 NT${{0}}','Birthday coupon applied; discount NT${{0}}'],['{{0}}｜贈品：{{1}}（滿 NT${{2}} 可用）','{{0}} | Gift: {{1}} (orders from NT${{2}})'],['{{0}}｜贈品：{{1}}','{{0}} | Gift: {{1}}'],['{{0}}｜折抵 {{1}}%（滿 NT${{2}} 可用）','{{0}} | {{1}}% off (orders from NT${{2}})'],['{{0}}｜折抵 {{1}}%','{{0}} | {{1}}% off'],['{{0}}｜折抵 NT${{1}}（滿 NT${{2}} 可用）','{{0}} | NT${{1}} off (orders from NT${{2}})'],['{{0}}｜折抵 NT${{1}}','{{0}} | NT${{1}} off']);
+
+// First-purchase offers; keys must match the published Chinese text.
+Object.assign(translations,{
+'首購優惠':'First-Purchase Offers','04 首購優惠':'04 First-Purchase Offers',
+'結帳時由系統自動套用，無須輸入優惠碼。符合資格者，兩項優惠可同時使用。':'Applied automatically at checkout. No code needed. If you qualify for both offers, you can use them together.',
+'首購優惠於結帳時由系統自動套用，無須輸入優惠碼。兩項優惠可同時使用。':'First-purchase offers are applied automatically at checkout. No code needed. Both offers can be used together.',
+'吾鋼・藏娥首購贈品券':'WUGONG & Chang’e First-Purchase Gift',
+'首次購買吾鋼或藏娥商品，兩品牌合計滿 NT$500，即贈首購禮一份。':'Spend NT$500 or more in total on your first purchase of WUGONG or Chang’e products and receive a gift.',
+'台灣收件：wugong 墨水一瓶｜海外收件：藏娥筆記本一本':'Taiwan: one bottle of WUGONG ink | Overseas: one Chang’e notebook',
+'旅鼠宅工坊商品不適用，亦不計入金額。':'Mellowisle products are excluded and do not count toward the total.',
+'旅鼠宅工坊首購免運券':'Mellowisle First-Purchase Free Shipping',
+'首次購買旅鼠宅工坊商品，不限金額即可使用。':'For your first purchase of Mellowisle products, with no minimum spend.',
+'台灣收件：免運費｜海外收件：運費折抵 NT$60':'Taiwan: free shipping | Overseas: NT$60 off shipping',
+'使用說明':'Terms',
+'每項優惠，每位會員及每支收件電話限用一次。':'Each offer is limited to one use per member and per recipient phone number.',
+'訂單取消後，恢復首購資格。':'Eligibility is restored if the order is cancelled.',
+'贈品送完時，以其他贈品替代；海外替代贈品不含墨水。':'If a gift runs out, another gift will be substituted. Overseas substitutes do not contain ink.',
+'已有購買紀錄，不適用':'Not available: previous purchase on record',
+'請填寫收件電話以確認首購優惠。':'Enter the recipient phone number to confirm your first-purchase offers.',
+'首次購買吾鋼、藏娥商品，折扣後合計滿 NT$500 即贈首購禮。':'Spend NT$500 or more after discounts on your first WUGONG or Chang’e purchase to receive a gift.',
+'已有吾鋼或藏娥購買紀錄，首購贈品券不再適用。':'The first-purchase gift is no longer available because you have already bought WUGONG or Chang’e products.',
+'已有訂單保留您的首購贈品資格。':'An existing order has reserved your first-purchase gift.',
+'選擇收件國家後，系統會確認首購免運券。':'Select a delivery country to check your first-purchase shipping offer.',
+'本筆已符合滿額免運。':'This order already qualifies for free shipping.',
+'此收件電話已使用旅鼠宅工坊首購免運券，或已有訂單保留資格。':'The Mellowisle first-purchase shipping offer has already been used or reserved for this phone number.',
+'已有訂單保留您的旅鼠宅工坊首購資格。':'An existing order has reserved your Mellowisle first-purchase offer.',
+'您已使用旅鼠宅工坊首購免運券。':'You have already used the Mellowisle first-purchase shipping offer.',
+'已有旅鼠宅工坊購買紀錄，首購免運券不再適用。':'The shipping offer is no longer available because you have already bought Mellowisle products.',
+'免運費':'free shipping',
+'首購免運券已由另一筆訂單保留，請重新整理後確認':'Another order has reserved the first-purchase shipping offer. Please refresh and check again.',
+'首購免運券需要完整收件電話':'Please enter a complete recipient phone number to use the first-purchase shipping offer.'
+});
+patterns.unshift(['運費折抵 NT${{0}}','NT${{0}} off shipping'],['運費：NT${{0}}（首購免運券已折抵 NT${{1}}）','Shipping: NT${{0}} (first-purchase offer: NT${{1}} off)']);

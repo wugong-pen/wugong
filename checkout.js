@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 let member=null,busy=false,expectedTotal=null,pendingOrder=null,pendingPayment=null;
 let couponCode='',expectedFirstGift='',shippingReady=false,quoteSequence=0;
 const checkoutPhone=()=>manualStore()?.phone??$('phone').value;
-function applyQuote(d){$('physicalCardDiscount').textContent='−NT$'+(d.memberCardDiscount||0).toLocaleString();$('physicalCardNotice').textContent=d.memberCard?.qualifies?'本筆符合吾鋼會員卡資格，卡片將隨商品寄出（本筆不適用會員卡折扣）。':d.memberCard?.couponOverrides?'系統已選擇折抵更多的優惠券，不另套用會員卡折扣。':d.memberCard?.cardOverrides?'系統已選擇會員卡優惠，未使用金額折價券。':'';expectedFirstGift=d.firstGiftKey;setStoreAmount(d.total-(d.shippingFee||0));shippingReady=d.shippingReady===true;expectedTotal=shippingReady?d.total:null;$('subtotal').textContent='NT$'+d.subtotal.toLocaleString();$('total').textContent=shippingReady?'NT$'+d.total.toLocaleString():'待確認運費';$('shippingSummary').textContent=shippingReady?'運費：NT$'+d.shippingFee.toLocaleString():d.shippingMessage;showFirstGift(d.firstGift,d.firstGiftReason);}
+function applyQuote(d){$('physicalCardDiscount').textContent='−NT$'+(d.memberCardDiscount||0).toLocaleString();$('physicalCardNotice').textContent=d.memberCard?.qualifies?'本筆符合吾鋼會員卡資格，卡片將隨商品寄出（本筆不適用會員卡折扣）。':d.memberCard?.couponOverrides?'系統已選擇折抵更多的優惠券，不另套用會員卡折扣。':d.memberCard?.cardOverrides?'系統已選擇會員卡優惠，未使用金額折價券。':'';expectedFirstGift=d.firstGiftKey;setStoreAmount(d.total-(d.shippingFee||0));shippingReady=d.shippingReady===true;expectedTotal=shippingReady?d.total:null;$('subtotal').textContent='NT$'+d.subtotal.toLocaleString();$('total').textContent=shippingReady?'NT$'+d.total.toLocaleString():'待確認運費';$('shippingSummary').textContent=shippingReady?'運費：NT$'+d.shippingFee.toLocaleString()+(d.firstShippingDiscount?'（首購免運券已折抵 NT$'+d.firstShippingDiscount.toLocaleString()+'）':''):d.shippingMessage;showFirstGift(d.firstGift,d.firstGiftReason);showFirstShipping(d);}
 const requestKey=crypto.randomUUID();
 const message=$('checkoutMessage');
 function show(value){message.textContent=value;}
@@ -16,7 +16,7 @@ function render(){const items=cart();void loadItemTranslations(items);$('orderIt
 
 const couponPanel=document.createElement('section');
 couponPanel.className='checkout-coupons';
-couponPanel.innerHTML='<h3>首購贈品優惠券</h3><p id="firstGiftSummary" role="status">正在確認首購優惠…</p><p id="firstGiftPhone" hidden>請填寫收件電話以確認首購贈品。</p><p><a href="/member.html#memberCoupons">查看我的優惠券</a></p><label for="checkoutCoupon">優惠券折扣碼</label><select id="checkoutCoupon" disabled><option value=""></option></select><button type="button" id="applyCoupon">套用／清除優惠券</button><p id="couponSummary"></p>';
+couponPanel.innerHTML='<h3>首購優惠</h3><p id="firstGiftSummary" role="status">正在確認首購優惠…</p><p id="firstShippingSummary" role="status" hidden></p><p id="firstGiftPhone" hidden>請填寫收件電話以確認首購優惠。</p><p><a href="/member.html#memberCoupons">查看我的優惠券</a></p><label for="checkoutCoupon">優惠券折扣碼</label><select id="checkoutCoupon" disabled><option value=""></option></select><button type="button" id="applyCoupon">套用／清除優惠券</button><p id="couponSummary"></p>';
 $('orderItems').after(couponPanel);const shippingSummary=document.createElement('p');shippingSummary.id='shippingSummary';shippingSummary.setAttribute('role','status');couponPanel.after(shippingSummary);
 let couponPicks=0;
 async function loadCoupons(){
@@ -47,7 +47,7 @@ $('applyCoupon').onclick=applyCoupon;
 $('checkoutCoupon').addEventListener('change',applyCoupon);
 
 setupStore(()=>member,show);render();$('submitOrder').disabled=true;
-async function initialize(){try{const result=await(await fetch('/api/member',{cache:'no-store'})).json();if(!result.success)throw new Error();if(!result.member){location.replace('/member.html?next=checkout');return;}member=result.member;await loadCoupons();const regions=await(await fetch('/api/shipping')).json();if(!regions.success)throw Error(regions.error);countryOptions($('country'),'',regions.regions.map(r=>r.country));for(const key of ['name','phone','email','address','country'])$(key).value=member[key]||'';$('email').readOnly=true;await restoreStore(member.id);const q=await(await fetch('/api/checkout/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:cart(),country:$('country').value,phone:$('phone').value,coupon:$('checkoutCoupon').value})})).json();if(!q.success)throw new Error(q.error);localStorage.setItem('wugongCart',JSON.stringify(q.items.map(i=>({...i,image:cart().find(old=>old.id===i.id&&old.nib===i.nib)?.image}))));render();showCoupon(q);applyQuote(q);await updateMethods();show(`目前登入：${member.email}`);}catch(e){showFirstGift(null,cart().length?'unconfirmed':'pen');show(e.message||'無法確認登入狀態，請重新整理後再試。');}finally{$('checkoutCoupon').disabled=false;}}
+async function initialize(){try{const result=await(await fetch('/api/member',{cache:'no-store'})).json();if(!result.success)throw new Error();if(!result.member){location.replace('/member.html?next=checkout');return;}member=result.member;await loadCoupons();const regions=await(await fetch('/api/shipping')).json();if(!regions.success)throw Error(regions.error);countryOptions($('country'),'',regions.regions.map(r=>r.country));for(const key of ['name','phone','email','address','country'])$(key).value=member[key]||'';$('email').readOnly=true;await restoreStore(member.id);const q=await(await fetch('/api/checkout/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:cart(),country:$('country').value,phone:$('phone').value,coupon:$('checkoutCoupon').value})})).json();if(!q.success)throw new Error(q.error);localStorage.setItem('wugongCart',JSON.stringify(q.items.map(i=>({...i,image:cart().find(old=>old.id===i.id&&old.nib===i.nib)?.image}))));render();showCoupon(q);applyQuote(q);await updateMethods();show(`目前登入：${member.email}`);}catch(e){showFirstGift(null,cart().length?'unconfirmed':'brand');show(e.message||'無法確認登入狀態，請重新整理後再試。');}finally{$('checkoutCoupon').disabled=false;}}
 $('submitOrder').addEventListener('click',async()=>{
   if(busy||!member||(!pendingOrder&&!shippingReady))return;
   if(pendingOrder){busy=true;try{await startPayment(pendingOrder);}catch(e){show(e.message);}finally{busy=false;}return;}
@@ -79,17 +79,32 @@ async function updateMethods(){
 }
 const firstGiftMessages={
  country:'選擇收件國家後，系統會確認適用的首購贈品。',
- pen:'購物車加入鋼筆後，才可使用首購贈品優惠。',
+ brand:'',
+ minimum:'首次購買吾鋼、藏娥商品，折扣後合計滿 NT$500 即贈首購禮。',
  phone:'此收件電話已領取首購贈品，或已有訂單保留資格。',
- reserved:'已有訂單保留您的首購資格。',
+ reserved:'已有訂單保留您的首購贈品資格。',
  used:'您的首購贈品已領取。',
- ineligible:'已有鋼筆購買紀錄，首購優惠不再適用。',
+ ineligible:'已有吾鋼或藏娥購買紀錄，首購贈品券不再適用。',
  disabled:'目前收件地區的首購贈品優惠暫停。',
  unconfirmed:'請確認收件資料與優惠券後重新套用。'
 };
 function showFirstGift(gift,reason){
- $('firstGiftSummary').textContent=gift?(gift.code?'已套用首購券 '+gift.code+'｜':'已自動套用 ')+gift.title+'：'+gift.description:firstGiftMessages[reason]||'此訂單目前無適用的首購贈品。';
+ $('firstGiftSummary').textContent=gift?(gift.code?'已套用首購券 '+gift.code+'｜':'已自動套用 ')+gift.title+'：'+gift.description:firstGiftMessages[reason]??'此訂單目前無適用的首購贈品。';
+ $('firstGiftSummary').hidden=!$('firstGiftSummary').textContent;
  $('firstGiftPhone').hidden=reason!=='enterPhone';
+}
+const firstShippingMessages={
+ country:'選擇收件國家後，系統會確認首購免運券。',
+ free:'本筆已符合滿額免運。',
+ phone:'此收件電話已使用旅鼠宅工坊首購免運券，或已有訂單保留資格。',
+ reserved:'已有訂單保留您的旅鼠宅工坊首購資格。',
+ used:'您已使用旅鼠宅工坊首購免運券。',
+ ineligible:'已有旅鼠宅工坊購買紀錄，首購免運券不再適用。'
+};
+function showFirstShipping(d){
+ const text=d.firstShippingDiscount?'已自動套用 旅鼠宅工坊首購免運券：'+(d.shippingCountry==='TW'?'免運費':'運費折抵 NT$'+d.firstShippingDiscount):firstShippingMessages[d.firstShippingReason]||'';
+ $('firstShippingSummary').textContent=text;$('firstShippingSummary').hidden=!text;
+ if(d.firstShippingDiscount&&d.firstShippingReason==='enterPhone')$('firstGiftPhone').hidden=false;
 }
 async function refreshFirstGift(){if(pendingOrder)return;const seq=++quoteSequence;shippingReady=false;expectedTotal=null;$('submitOrder').disabled=true;try{const r=await fetch('/api/checkout/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:cart(),coupon:$('checkoutCoupon').value,country:$('country').value,phone:checkoutPhone()})}),d=await r.json();if(seq!==quoteSequence)return;if(!r.ok)throw Error(d.error);showCoupon(d);applyQuote(d);await updateMethods();}catch(e){if(seq!==quoteSequence)return;showFirstGift(null,'unconfirmed');show(e.message);}}
 $('country').addEventListener('change',refreshFirstGift);

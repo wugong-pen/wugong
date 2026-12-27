@@ -70,14 +70,10 @@ async function loadCoupons(){
  list.replaceChildren();
  status.textContent='正在載入優惠券…';
  try{
-  const {state,offers,birthdayCoupons=[]}=await api('/api/member/coupons');
+  const {state,shippingState,offers,birthdayCoupons=[]}=await api('/api/member/coupons');
   if(!current())return;
-  status.textContent={
-   available:offers.some(o=>o.active)?'您目前有首購資格。':'目前沒有開放的首購贈品優惠。',
-   reserved:'已有訂單保留首購資格。若該訂單取消或逾期，系統會重新判定。',
-   used:'您的首購贈品已領取。',
-   ineligible:'已有鋼筆購買紀錄，首購優惠不再適用。'
-  }[state];
+  status.textContent='';
+  const stateLabel=s=>({available:'可使用',reserved:'訂單保留中',used:'已使用',ineligible:'已有購買紀錄，不適用'})[s];
   for(const coupon of birthdayCoupons){
    const item=node('li','');const expires=new Date(coupon.ends).toLocaleString(document.documentElement.lang==='en'?'en-US':'zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
    item.append(node('strong','生日專屬優惠券｜8 折'),node('span','吾鋼與藏娥全品項，不限金額；旅鼠宅工坊與運費不適用。'),node('span',coupon.code,'birthday-coupon-code'),node('span','有效期限（台灣時間）：'+expires,'hint'),node('span',({available:'可使用',reserved:'訂單保留中',used:'已使用',expired:'已到期',inactive:'已停用'})[coupon.state],'hint'));
@@ -86,10 +82,12 @@ async function loadCoupons(){
   }
   for(const offer of offers){
    const item=node('li','');
-   item.append(node('strong',offer.title),node('span',offer.description),node('span',offer.region==='TW'?'台灣收件':'海外收件','hint'));
-   if(!offer.active)item.append(node('span','活動暫停','hint'));
+   item.append(node('strong',offer.title),node('span','首次購買吾鋼或藏娥商品，兩品牌合計滿 NT$500，即贈首購禮一份。'),node('span',offer.description),node('span',offer.region==='TW'?'台灣收件':'海外收件','hint'),node('span',offer.active?stateLabel(state):'活動暫停','hint'));
    list.append(item);
   }
+  const shipping=node('li','');
+  shipping.append(node('strong','旅鼠宅工坊首購免運券'),node('span','首次購買旅鼠宅工坊商品，不限金額即可使用。'),node('span','台灣收件：免運費｜海外收件：運費折抵 NT$60'),node('span',stateLabel(shippingState),'hint'));
+  list.append(shipping);
  }catch{if(current())status.textContent='無法載入優惠券，請重新整理。';}
  finally{if(load===couponLoad)button.disabled=false;}
 }
