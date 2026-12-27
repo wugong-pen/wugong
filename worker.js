@@ -143,16 +143,20 @@ function idleClient() {
     const wait=Math.max(0,10000-(Date.now()-lastPing));clearTimeout(trail);
     if(!wait)sync(true);else trail=setTimeout(()=>{if(visible()&&known&&!warning)sync(true);},wait);
   }
-  function expire(key){
-    if(warning||!visible()||authPending)return;
-    expiredKey=key;const epoch=generation;
-    const en=document.documentElement.lang.toLowerCase().startsWith('en')||stored('wugong-language')==='en';
+  // Shared dialog for sign-out notices, in the language the page is showing.
+  function notice(zh,english){
+    const [heading,text]=document.documentElement.lang.toLowerCase().startsWith('en')||stored('wugongLanguage')==='en'?english:zh;
     const overlay=document.createElement('div');overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','wugong-expiry-title');overlay.tabIndex=-1;
     overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(22,18,12,.55);display:grid;place-items:center;padding:20px;box-sizing:border-box';
     const panel=document.createElement('div');panel.style.cssText='max-width:420px;width:100%;box-sizing:border-box;background:#fffdf7;color:#30291e;border:1px solid #b79b65;border-radius:8px;padding:30px;text-align:center;box-shadow:0 12px 50px #0004;font-family:inherit';
-    const title=document.createElement('h2');title.id='wugong-expiry-title';title.textContent=en?'Session expired':'登入已逾期';title.style.cssText='font-size:24px;margin:0 0 14px;color:#30291e';
-    const message=document.createElement('p');message.textContent=en?'You have been inactive for 6 hours. You will be signed out and returned to the homepage in 5 seconds.':'您已超過 6 小時未操作網站，系統將於 5 秒後自動登出會員帳號，並返回首頁。';message.style.cssText='font-size:16px;line-height:1.8;margin:0;color:#30291e';
-    panel.append(title,message);overlay.append(panel);document.body.append(overlay);warning=overlay;overlay.focus();
+    const title=document.createElement('h2');title.id='wugong-expiry-title';title.textContent=heading;title.style.cssText='font-size:24px;margin:0 0 14px;color:#30291e';
+    const message=document.createElement('p');message.textContent=text;message.style.cssText='font-size:16px;line-height:1.8;margin:0;color:#30291e';
+    panel.append(title,message);overlay.append(panel);document.body.append(overlay);overlay.focus();return overlay;
+  }
+  function expire(key){
+    if(warning||!visible()||authPending)return;
+    expiredKey=key;const epoch=generation;
+    warning=notice(['登入已逾期','您已超過 6 小時未操作網站，系統將於 2 秒後自動登出會員帳號，並返回首頁。'],['Session expired','You have been inactive for 6 hours. You will be signed out and returned to the homepage in 2 seconds.']);
     grace=setTimeout(async()=>{
       if(epoch!==generation||expiredKey!==key||!visible()||authPending)return;
       try{
@@ -162,7 +166,7 @@ function idleClient() {
         if(data.active||!data.expired||data.key!==key){dismiss();update(data);return;}
         ackMemory=key;save(ackKey,key);dismiss();location.replace('/');
       }catch{if(epoch===generation&&expiredKey===key){dismiss();sync(false);}}
-    },5000);
+    },2000);
   }
   function resume(){invalidate();if(visible()&&!authPending)sync(true);}
   for(const event of ['pointerdown','pointermove','keydown','input','scroll','touchstart'])window.addEventListener(event,e=>{if(e.isTrusted)activity();},{passive:true,capture:true});
@@ -171,11 +175,11 @@ function idleClient() {
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('storage',e=>{if(e.key===authKey||e.key===ackKey)resume();});
   window.fetch=function(input,options){
-    let auth=false;
-    try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);auth=url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)&&(options?.method||input?.method||'GET').toUpperCase()==='POST';}catch{}
+    let auth=false,signOut=false;
+    try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);auth=url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)&&(options?.method||input?.method||'GET').toUpperCase()==='POST';signOut=auth&&url.pathname==='/api/member/logout';}catch{}
     if(auth){authPending++;invalidate();}
     const result=request(input,options);
-    if(auth){result.then(r=>{if(r.ok)save(authKey,String(Date.now())+'-'+Math.random());},()=>{}).finally(()=>{authPending--;invalidate();if(visible()&&!authPending)sync(false);});}
+    if(auth){result.then(r=>{if(r.ok){save(authKey,String(Date.now())+'-'+Math.random());if(signOut){notice(['已登出會員','您已安全登出會員帳號，將於 2 秒後返回首頁。'],['Signed out','You have been signed out securely. You will be returned to the homepage in 2 seconds.']);setTimeout(()=>location.replace('/'),2000);}}},()=>{}).finally(()=>{authPending--;invalidate();if(visible()&&!authPending)sync(false);});}
     return result;
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>sync(visible()),{once:true});else sync(visible());
