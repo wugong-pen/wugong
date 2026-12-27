@@ -13,6 +13,7 @@ const $=id=>document.getElementById(id),node=(tag,text)=>{const e=document.creat
 const message=s=>{$('store-message').textContent=s;};let page=1,products=[],selected;
 async function catalog(params){const r=await fetch('/api/catalog?'+new URLSearchParams(params),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'無法讀取商品');return d;}
 if(document.body.dataset.page==='shop'){
+ registerTranslation('馬克杯','Mugs');
  const initial=new URLSearchParams(location.search);
  $('search').value=(initial.get('q')||'').slice(0,$('search').maxLength);
  try{const response=await fetch('/api/categories'),d=await response.json();if(!response.ok)throw Error('無法讀取商品分類');for(const b of d.categories.filter(c=>!c.parent)){const brand=node('option',b.name+'／全部');brand.value=b.id;brand.dataset.brand=b.id;brand.dataset.sourceLabel=b.name+'／全部';$('category').append(brand);for(const c of d.categories.filter(c=>c.parent===b.id)){const o=node('option',b.name+'／'+c.name);o.value=c.id;o.dataset.brand=b.id;o.dataset.sourceLabel=b.name+'／'+c.name;$('category').append(o);}}}catch(e){message(e.message);}
@@ -22,6 +23,8 @@ if(document.body.dataset.page==='shop'){
  if(activeBrand)for(const o of [...$('category').options])if(o.dataset.brand!==activeBrand)o.remove();
  function title(){const c=$('category');const label=c.selectedOptions[0]?.dataset.sourceLabel||({'':'全部商品',pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[c.value])||'品牌作品';document.querySelector('h1').textContent=c.value?label:'品牌作品';document.title=c.value?label+'｜WUGONG 吾鋼':shopTitle;}title();$('category').onchange=()=>{const u=new URL(location.href);if($('category').value)u.searchParams.set('category',$('category').value);else u.searchParams.delete('category');history.replaceState(null,'',u);title();};
  function productCard(p){
+  // Show the English saved with each product; keep the shared nib names already in the dictionary.
+  registerTranslation(p.name,p.english?.name);if(translateText(p.variant)===p.variant)registerTranslation(p.variant,p.english?.variant);
   const card=node('article');card.className='store-card';const link=node('a');link.href='/product.html?sku='+encodeURIComponent(p.sku);if(p.images[0]){const img=node('img');img.src=p.images[0];img.alt=p.name;img.loading='lazy';link.append(img);}link.append(node('h2',p.name));card.append(link,node('p',p.variant),node('p',money(p.price)),node('p',p.available>0?'可訂購':'暫時售完'));
   return card;
  }
