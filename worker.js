@@ -18,6 +18,7 @@ import { scrypt, timingSafeEqual } from 'node:crypto';
 import { COUNTRY_CODES } from './countries.js';
 import {catalogQuote,catalogGuards,publicCommerce,manageCommerce} from './commerce.js';
 import {SITE,pagePath,pages,staticMeta,productMeta,articleMeta,headTags,sitemapXml} from './seo.js';
+import {productTranslations} from './product-translations.js';
 const COOKIE = '__Host-wugong_session', TTL = 604800, MEMBER_IDLE_TTL = 21600;
 const ADMIN_COOKIE = '__Host-wugong_admin', ADMIN_TTL = 3600;
 const adminCookie = (token,age=ADMIN_TTL) => `${ADMIN_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
@@ -583,6 +584,9 @@ const privateSearchPath=url=>/^\/(?:admin(?:[-/.]|$)|api(?:\/|$)|member(?:[./]|$
 const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['admin','member','cart','checkout','payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
 // Search metadata is optional: a lookup failure must never block the page itself.
 const siteRead=(env,path)=>{const url=new URL(path,SITE);return url.pathname.startsWith('/api/content')?publicContent(env,url):publicCommerce(new Request(url),env,url);};
+const squash=v=>String(v??'').trim().replace(/\s+/g,' ');
+const translated=new Map(Object.entries(productTranslations).map(([source,en])=>[squash(source),en]));
+const withEnglish=p=>({...p,english:{...p.english,name:p.english?.name||translated.get(squash(p.name))||'',description:p.english?.description||translated.get(squash(p.description))||''}});
 async function pageMeta(env,url){
   const path=pagePath(url.pathname),search=url.searchParams;
   try{
@@ -590,7 +594,7 @@ async function pageMeta(env,url){
       const key=search.get('sku')?'sku':'family',value=search.get(key);if(!value)return {noindex:true};
       let {products}=await siteRead(env,'/api/catalog?'+new URLSearchParams({[key]:value}));
       if(key==='sku'&&products.length)({products}=await siteRead(env,'/api/catalog?'+new URLSearchParams({family:products[0].family})));
-      return productMeta(products,search);
+      return productMeta(products.map(withEnglish),search);
     }
     if(path==='/article')return articleMeta((await siteRead(env,'/api/content-entry?'+new URLSearchParams({id:search.get('id')||''}))).entry,search);
     let label='';const category=path==='/shop'?search.get('category'):'';
@@ -605,7 +609,7 @@ const hasPageMeta=url=>{const path=pagePath(url.pathname);return Object.hasOwn(p
 async function publicSitemap(env){
   const all=async(path,key)=>{const items=[];for(let page=1;page<=40;page++){const data=await siteRead(env,path+'?page='+page);items.push(...data[key]);if(!data.hasMore)break;}return items;};
   let products=[],entries=[],categories=[];
-  try{products=await all('/api/catalog','products');}catch(error){console.error('Sitemap products skipped',error.message);}
+  try{products=(await all('/api/catalog','products')).map(withEnglish);}catch(error){console.error('Sitemap products skipped',error.message);}
   try{entries=await all('/api/content','entries');}catch(error){console.error('Sitemap articles skipped',error.message);}
   try{categories=(await env.DB.prepare('SELECT DISTINCT pc.category_id AS id FROM product_categories pc JOIN products p ON p.sku=pc.sku WHERE p.active=1 ORDER BY id').all()).results.map(c=>c.id);}catch(error){console.error('Sitemap categories skipped',error.message);}
   return sitemapXml(products,entries,categories);
