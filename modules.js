@@ -9,7 +9,11 @@ const text=(v,max=200)=>{if(typeof v!=='string'||v.length>max)fail(400,'文字�
 const check=env=>env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN changes()=1 THEN 1 ELSE 0 END');
 const audit=(env,m,action,target,before,after)=>env.DB.prepare('INSERT INTO commerce_audit VALUES (?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),m.id,action,target,JSON.stringify(before),JSON.stringify(after),'模組管理',new Date().toISOString());
 export function youtube(value){return value?youtubeId(value):'';}
-const couponItem=(c,i)=>c.target===birthdayTarget?birthdayEligible(i):c.scope==='all'||(c.scope==='family'?i.family===c.target:(i.category===c.target||i.categoryIds?.includes(c.target)));
+// Several brands are stored as category scope with target "brands:a,b"; category codes never contain a colon.
+const brandPrefix='brands:';
+const couponBrands=c=>c.scope==='category'&&c.target.startsWith(brandPrefix)?c.target.slice(brandPrefix.length).split(','):null;
+const brandRows=async env=>(await env.DB.prepare('SELECT id,name FROM categories WHERE parent IS NULL ORDER BY CASE id WHEN \'wugong\' THEN 0 WHEN \'change\' THEN 1 WHEN \'mellowisle\' THEN 2 ELSE 3 END,id').all()).results;
+const couponItem=(c,i)=>c.target===birthdayTarget?birthdayEligible(i):couponBrands(c)?couponBrands(c).some(b=>i.categoryIds?.includes(b)):c.scope==='all'||(c.scope==='family'?i.family===c.target:(i.category===c.target||i.categoryIds?.includes(c.target)));
 export async function discountQuote(env,q,code,member){
  q.subtotal=q.total;q.discount=0;q.coupon=null;if(!code)return q;
  code=text(code,40).toUpperCase();await firstSchema(env);if(await env.DB.prepare('SELECT 1 FROM first_purchase_codes WHERE code=?').bind(code).first())fail(400,'這是首購券，請填入首購券代碼欄位');const c=await env.DB.prepare('SELECT * FROM promotions WHERE code=?').bind(code).first(),now=new Date().toISOString();
@@ -18,6 +22,7 @@ export async function discountQuote(env,q,code,member){
  if(await env.DB.prepare('SELECT 1 FROM promotion_claims WHERE code=? AND member_id=?').bind(code,member).first())fail(409,'此優惠券已使用或有未完成訂單保留中');
  const count=await env.DB.prepare('SELECT count(*) AS n FROM promotion_claims WHERE code=?').bind(code).first();if(count.n>=c.quota)fail(409,'優惠券名額已用完');
  const eligible=q.items.filter(i=>couponItem(c,i)).reduce((sum,i)=>sum+i.price*i.quantity,0);
+ if(!eligible&&couponBrands(c)){const names=(await brandRows(env)).filter(b=>couponBrands(c).includes(b.id)).map(b=>b.name);fail(409,'此優惠券僅限以下品牌商品使用：'+names.join('、'));}
  if(!eligible||eligible<c.minimum)fail(409,'適用商品金額未達優惠券最低消費');
  q.discount=c.kind==='gift'?0:Math.min(c.maximum,eligible,c.kind==='fixed'?c.amount:Math.floor(eligible*c.amount/100));
  q.gift=c.kind==='gift'?c.gift_text:'';
@@ -28,8 +33,9 @@ export async function discountQuote(env,q,code,member){
 export async function memberSelectableCoupons(env,member){
  const now=new Date().toISOString();
  const birthday=(await memberBirthdayCoupons(env,member)).filter(c=>c.state==='available').map(c=>({code:c.code,birthday:true}));
- const general=(await env.DB.prepare('SELECT c.code,c.kind,c.amount,c.minimum,c.gift_text FROM promotions c WHERE c.active=1 AND c.starts<=? AND c.ends>? AND c.target!=? AND (SELECT count(*) FROM promotion_claims r WHERE r.code=c.code)<c.quota AND NOT EXISTS(SELECT 1 FROM promotion_claims r WHERE r.code=c.code AND r.member_id=?) ORDER BY c.ends,c.code LIMIT 100').bind(now,now,birthdayTarget,member).all()).results;
- return [...birthday,...general];
+ const general=(await env.DB.prepare('SELECT c.code,c.kind,c.amount,c.minimum,c.gift_text,c.scope,c.target FROM promotions c WHERE c.active=1 AND c.starts<=? AND c.ends>? AND c.target!=? AND (SELECT count(*) FROM promotion_claims r WHERE r.code=c.code)<c.quota AND NOT EXISTS(SELECT 1 FROM promotion_claims r WHERE r.code=c.code AND r.member_id=?) ORDER BY c.ends,c.code LIMIT 100').bind(now,now,birthdayTarget,member).all()).results;
+ const brands=await brandRows(env);
+ return [...birthday,...general.map(({scope,target,...c})=>{const ids=couponBrands({scope,target})||(scope==='category'?[target]:[]);return {...c,brands:brands.filter(b=>ids.includes(b.id)).map(b=>b.name)};})];
 }
 export function couponStatements(env,q,member,order){if(!q.coupon)return [];const c=q.coupon,now=new Date().toISOString();return [
  env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM promotions WHERE code=? AND version=? AND active=1 AND starts<=? AND ends>?) AND (SELECT count(*) FROM promotion_claims WHERE code=?)<? AND NOT EXISTS(SELECT 1 FROM promotion_claims WHERE code=? AND member_id=?) THEN 1 ELSE 0 END').bind(c.code,c.version,now,now,c.code,c.quota,c.code,member),
@@ -83,12 +89,17 @@ export async function manageModules(request,env,url,m,body){
   await env.DB.batch([env.DB.prepare('UPDATE product_families SET threshold=?,video=?,confirmed=1,version=version+1 WHERE family=? AND version=?').bind(threshold,video,family,d.version),check(env),env.DB.prepare('UPDATE inventory SET available=available+? WHERE sku=? AND available=? AND available+?>=0').bind(delta,old.stock_sku,d.expected,delta),check(env),audit(env,m,'family.stock',family,{available:old.available},{available:old.available+delta,threshold,video,reason})]);return{};
  }
  if(path==='/api/admin/birthday-coupons'&&method==='GET')return{stats:await birthdayAdminStats(env)};
- if(path==='/api/admin/coupons'&&method==='GET')return{coupons:(await env.DB.prepare("SELECT c.*,(SELECT count(*) FROM promotion_claims r WHERE r.code=c.code) AS used FROM promotions c WHERE c.target!='birthday-wugong-change' ORDER BY code LIMIT 500").all()).results};
+ if(path==='/api/admin/coupons'&&method==='GET')return{coupons:(await env.DB.prepare("SELECT c.*,(SELECT count(*) FROM promotion_claims r WHERE r.code=c.code) AS used FROM promotions c WHERE c.target!='birthday-wugong-change' ORDER BY code LIMIT 500").all()).results.map(c=>({...c,brands:couponBrands(c)}))};
  if(path==='/api/admin/coupon'&&method==='GET'){const code=text(url.searchParams.get('code')||'',40);return{claims:(await env.DB.prepare('SELECT r.member_id,r.order_number,r.discount,o.status FROM promotion_claims r JOIN orders o ON o.order_number=r.order_number WHERE r.code=? ORDER BY o.created_at DESC LIMIT 100').bind(code).all()).results};}
  if(path==='/api/admin/coupon'&&method==='POST'){
   const d=await body(request),code=text(d.code,40).toUpperCase();if(birthdayCode(code))fail(400,'生日券由系統自動發放，不可手動建立或修改');if(!/^[A-Z0-9_-]{1,40}$/.test(code))fail(400,'折扣碼請使用英文字母、數字、底線或連字號');
-  const kind=text(d.kind,20),scope=text(d.scope,20),target=text(d.target||'',100);if(target===birthdayTarget)fail(400,'此分類代碼保留給生日券');if(!['fixed','percent','gift'].includes(kind)||!['all','family','category'].includes(scope))fail(400,'優惠券設定不正確');
-  if(scope==='category'&&!['pen','ink','craft'].includes(target)&&!await env.DB.prepare('SELECT id FROM categories WHERE id=?').bind(target).first())fail(400,'請選擇適用分類');if(scope==='family'&&!await env.DB.prepare('SELECT family FROM product_families WHERE family=?').bind(target).first())fail(400,'請選擇適用商品');
+  const kind=text(d.kind,20);let scope=text(d.scope,20),target=text(d.target||'',100);
+  if(scope==='brand'){
+   const chosen=Array.isArray(d.brands)?[...new Set(d.brands)]:[],known=(await brandRows(env)).map(b=>b.id);
+   if(!chosen.length||!chosen.every(b=>known.includes(b)))fail(400,'請至少勾選一個適用品牌');
+   scope='category';target=brandPrefix+known.filter(b=>chosen.includes(b)).join(',');
+  }else if(target===birthdayTarget||target.startsWith(brandPrefix))fail(400,'此分類代碼保留給生日券');if(!['fixed','percent','gift'].includes(kind)||!['all','family','category'].includes(scope))fail(400,'優惠券設定不正確');
+  if(scope==='category'&&!target.startsWith(brandPrefix)&&!['pen','ink','craft'].includes(target)&&!await env.DB.prepare('SELECT id FROM categories WHERE id=?').bind(target).first())fail(400,'請選擇適用分類');if(scope==='family'&&!await env.DB.prepare('SELECT family FROM product_families WHERE family=?').bind(target).first())fail(400,'請選擇適用商品');
   const amount=num(d.amount,kind==='gift'?0:1,kind==='percent'?100:10000000),minimum=num(d.minimum,0,10000000),maximum=num(d.maximum,kind==='gift'?0:1,10000000),quota=num(d.quota,1,1000000),active=num(d.active,0,1),gift_text=text(d.gift_text||'',500),gift_kind=text(d.gift_kind||'other',20);
   if(!['ink','other'].includes(gift_kind)||kind==='gift'&&(!gift_text||amount!==0||maximum!==0))fail(400,'贈品券請填寫贈品說明，折抵金額與上限須為 0');
   let starts,ends;try{starts=new Date(d.starts).toISOString();ends=new Date(d.ends).toISOString();}catch{fail(400,'請填寫有效起訖時間');}if(ends<=starts)fail(400,'結束時間須晚於開始時間');

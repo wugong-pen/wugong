@@ -1,5 +1,5 @@
 import {setupStore,restoreStore,syncStore,storeToken,setStoreAmount,manualStore,validateManualStore} from './checkout-store.js?v=20261225-coupons';
-import {loadItemTranslations} from './i18n.js';
+import {loadItemTranslations,registerTranslation,translateText} from './i18n.js';
 import {countryOptions} from './countries.js';
 const $=id=>document.getElementById(id);
 let member=null,busy=false,expectedTotal=null,pendingOrder=null,pendingPayment=null;
@@ -23,8 +23,14 @@ async function loadCoupons(){
  // The menu always exists; it stays blank when nothing can be redeemed or the list is unavailable.
  const select=$('checkoutCoupon'),kept=select.value;let coupons=[];
  try{const r=await fetch('/api/checkout/coupons',{cache:'no-store'}),d=await r.json();if(r.ok&&d.success)coupons=d.coupons;}catch{}
- select.replaceChildren(new Option('',''),...coupons.map(c=>new Option(couponLabel(c),c.code)));
+ select.replaceChildren(new Option('',''),...coupons.map(c=>new Option(couponText(c),c.code)));
  select.value=coupons.some(c=>c.code===kept)?kept:'';
+}
+// Brand limits follow the discount, for example "SALE｜折抵 10%｜限 吾鋼 WUGONG、藏娥".
+function couponText(c){
+ const label=couponLabel(c);if(!c.brands?.length)return label;
+ const names=c.brands.join('、'),english=c.brands.map(b=>translateText(b)).join(', '),text=label+'｜限 '+names;
+ registerTranslation(text,translateText(label)+' | '+english+' only');registerTranslation('此優惠券僅限以下品牌商品使用：'+names,'This coupon only applies to these brands: '+english);return text;
 }
 function couponLabel(c){
  if(c.birthday)return '生日專屬優惠券｜8 折';

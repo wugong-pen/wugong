@@ -564,3 +564,20 @@ test('checkout coupon menu lists only what this member can still redeem',async()
  sql.exec("INSERT INTO orders(order_number,status) VALUES ('other-order','paid')");sql.prepare('INSERT INTO promotion_claims VALUES (?,?,?,?)').run('SALE100','owner','other-order',100);
  assert.deepEqual((await menu()).map(c=>c.code),[birthday[0].code]);sql.close();
 });
+
+test('coupons can be limited to one, two or all three brands',async()=>{
+ const {sql,env,call}=setup();assert.equal((await call('/api/admin/brand-setup','POST',{})).status,200);
+ const cart={};for(const [brand,category_id] of [['wugong','wugong-ink'],['change','change-ink'],['mellowisle','mellowisle-pens']]){
+  const sku='brand-'+brand;if(brand==='mellowisle')sql.exec("INSERT OR IGNORE INTO nib_types VALUES ('藍色',1)");
+  assert.equal((await call('/api/admin/product','POST',{sku,family:sku,name:sku,variant:'藍色',category:'ink',category_id,price:1000,active:1,images:[],version:0})).status,200);cart[brand]={id:sku,nib:'藍色',quantity:1};}
+ const base={kind:'percent',amount:10,minimum:0,maximum:100000,scope:'brand',starts:'2020-01-01',ends:'2099-01-01',quota:10,active:1,version:0};
+ for(const [code,brands] of [['ONE',['mellowisle']],['TWO',['wugong','change']],['THREE',['wugong','change','mellowisle']]])assert.equal((await call('/api/admin/coupon','POST',{...base,code,brands})).status,200);
+ for(const brands of [undefined,[],['missing'],['wugong','wugong-ink']])assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BAD',brands})).status,400);
+ assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BAD',scope:'category',target:'brands:missing'})).status,400);
+ const all=Object.values(cart),discount=async(code,items)=>(await discountQuote(env,await catalogQuote(env,items),code,'customer')).discount;
+ assert.equal(await discount('ONE',all),100);assert.equal(await discount('TWO',all),200);assert.equal(await discount('THREE',all),300);
+ await assert.rejects(discount('TWO',[cart.mellowisle]),/僅限以下品牌/);await assert.rejects(discount('ONE',[cart.wugong,cart.change]),/旅鼠宅工坊/);
+ const saved=(await call('/api/admin/coupons')).data.coupons;assert.deepEqual(saved.find(c=>c.code==='TWO').brands,['wugong','change']);
+ assert.equal((await call('/api/admin/coupon','POST',{...base,code:'TWO',brands:['mellowisle'],version:1})).status,200);assert.equal(await discount('TWO',all),100);
+ const menu=(await call('/api/checkout/coupons','GET',undefined,'member')).data.coupons;assert.equal(menu.find(c=>c.code==='THREE').brands.length,3);assert.ok(!('target' in menu[0]));sql.close();
+});
