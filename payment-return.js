@@ -1,6 +1,20 @@
 const params=new URLSearchParams(location.search),orderNumber=params.get('order'),$=id=>document.getElementById(id);
 let payment='',amount=0;
 const show=t=>$('message').textContent=t;
+// Page text is locked, so the bank account gets its own button. Banking apps want digits only.
+function copyButton(account){
+ const button=document.createElement('button'),value=String(account).replace(/[\s-]/g,'');let timer;
+ button.type='button';button.textContent='複製帳號';button.style.cssText='margin-inline-start:12px;padding:6px 14px;width:auto';
+ button.onclick=async()=>{
+  let done=false;
+  try{await navigator.clipboard.writeText(value);done=true;}catch{
+   const field=document.createElement('input');field.value=value;field.readOnly=true;field.style.cssText='position:fixed;top:0;opacity:0';document.body.append(field);field.select();
+   try{done=document.execCommand('copy');}catch{}field.remove();button.focus();
+  }
+  button.textContent=done?'已複製':'請手動輸入帳號';clearTimeout(timer);timer=setTimeout(()=>button.textContent='複製帳號',2000);
+ };
+ return button;
+}
 async function api(path,data){const r=await fetch(path,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});const result=await r.json();if(!r.ok||!result.success)throw new Error(result.error||'無法確認付款');return result;}
 async function begin(){
  if(['ecpay','ecpay_twqr'].includes(payment)){const result=await api('/api/payments/ecpay/start',{orderNumber});if(result.action!=='https://payment.ecpay.com.tw/Cashier/AioCheckOut/V5')throw Error('付款網址不符');const form=document.createElement('form');form.method='POST';form.action=result.action;for(const [name,value]of Object.entries(result.fields)){const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.append(input);}document.body.append(form);form.submit();return;}
@@ -14,7 +28,7 @@ async function begin(){
   else if(result.expired)show('已過付款期限，請勿繼續付款；若已付款請回報並聯絡吾鋼。');
   return;
  }
- if(result.bank){$('bank').hidden=false;$('details').replaceChildren();for(const [k,v] of [['銀行',result.bank.bank],['代碼',result.bank.code],['分行',result.bank.branch],['戶名',result.bank.holder],['帳號',result.bank.account],['期限',new Date(result.dueAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;$('details').append(dt,dd);}if(Date.parse(result.dueAt)<=Date.now()){$('report').hidden=true;show('匯款期限已過，請聯絡商家確認後續處理。');}return;}
+ if(result.bank){$('bank').hidden=false;$('details').replaceChildren();for(const [k,v] of [['銀行',result.bank.bank],['代碼',result.bank.code],['分行',result.bank.branch],['戶名',result.bank.holder],['帳號',result.bank.account],['期限',new Date(result.dueAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;if(k==='帳號')dd.append(copyButton(v));$('details').append(dt,dd);}if(Date.parse(result.dueAt)<=Date.now()){$('report').hidden=true;show('匯款期限已過，請聯絡商家確認後續處理。');}return;}
  const u=new URL(result.redirect);if(u.protocol!=='https:'||!['sandbox-web-pay.line.me','www.sandbox.paypal.com'].includes(u.hostname))throw new Error('付款網址不符');location.assign(u.href);
 }
 $('continue').onclick=async()=>{$('continue').disabled=true;try{await begin();}catch(e){show(e.message);}finally{$('continue').disabled=false;}};

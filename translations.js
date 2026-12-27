@@ -608,7 +608,7 @@ Object.assign(extraTranslations,{'吾鋼實體會員卡編號（選填）':'WUGO
 
 patterns.unshift(['{{0}}｜待管理員核對','{{0}} | Pending verification'],['{{0}}｜已登錄，待隨貨寄出','{{0}} | Awaiting shipment'],['{{0}}｜會員卡已啟用','{{0}} | Card active']);
 
-Object.assign(translations,{'當月壽星將獲贈專屬生日券，請先完成信箱驗證以利接收生日券。':'Members receive a personal birthday coupon in their birthday month. Please verify your email first so you can receive it.','生日專屬優惠券｜8 折':'Birthday coupon | 20% off','吾鋼與藏娥全品項，不限金額；旅鼠宅工坊與運費不適用。':'All WUGONG and Chang’e products, no minimum spend; Mellowisle and shipping excluded.','可使用':'Available','訂單保留中':'Reserved by order','已使用':'Used','已到期':'Expired','已停用':'Inactive','複製優惠碼':'Copy coupon code','已複製':'Copied','請手動輸入優惠碼':'Please enter the code manually'});
+Object.assign(translations,{'當月壽星將獲贈專屬生日券，請先完成信箱驗證以利接收生日券。':'Members receive a personal birthday coupon in their birthday month. Please verify your email first so you can receive it.','生日專屬優惠券｜8 折':'Birthday coupon | 20% off','吾鋼與藏娥全品項，不限金額；旅鼠宅工坊與運費不適用。':'All WUGONG and Chang’e products, no minimum spend; Mellowisle and shipping excluded.','可使用':'Available','訂單保留中':'Reserved by order','已使用':'Used','已到期':'Expired','已停用':'Inactive','複製優惠碼':'Copy coupon code','已複製':'Copied','請手動輸入優惠碼':'Please enter the code manually','複製帳號':'Copy account number','請手動輸入帳號':'Please enter the number manually'});
 patterns.unshift(['有效期限（台灣時間）：{{0}}','Expires (Taipei time): {{0}}']);
 
 // WUGONG brand history article; keys must match the published Chinese text.
