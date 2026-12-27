@@ -49,17 +49,19 @@ if(document.body.dataset.page==='shop'){
   return card;
  }
  async function load(){message('正在讀取商品…');$('products').replaceChildren();$('previous').disabled=$('next').disabled=true;try{const d=await catalog({category:$('category').value,q:$('search').value,page});const isNotebook=p=>notebookSkus.includes(p.sku);
-  const groupNotebooks=['change','change-notebooks'].includes($('category').value)&&d.products.some(isNotebook);
+  const groupNotebooks=['','craft','change','change-notebooks'].includes($('category').value)&&d.products.some(isNotebook);
   let combined;
+  // Products are sorted by name, so the notebooks can continue from the previous page, where their card already is.
+  const continued=groupNotebooks&&page>1&&isNotebook(d.products[0])&&isNotebook((await catalog({category:$('category').value,q:$('search').value,page:page-1})).products.at(-1));
   if(groupNotebooks){
-   const options=$('search').value?(await catalog({category:'change-notebooks'})).products:d.products;
+   const options=$('search').value||!$('category').value.startsWith('change')?(await catalog({category:'change-notebooks'})).products:d.products;
    const singles=options.filter(p=>notebookSingles.includes(p.sku));
    if(singles.length)combined=notebookCard(singles);
   }
   let shown=false;
   for(const p of mergeColours(d.products)){
    if(combined&&isNotebook(p)){
-    if(!shown)$('products').append(combined);
+    if(!shown&&!continued)$('products').append(combined);
     shown=true;
    }else $('products').append(productCard(p));
   }const category=$('category').value;const services=page===1&&!$('search').value.trim()?(!category?['wugong','change']:category==='wugong'||category.startsWith('wugong-')?['wugong']:category==='change'||category.startsWith('change-')?['change']:[]):[];for(const brand of services)$('products').append(customCard(brand));$('previous').disabled=page===1;$('next').disabled=!d.hasMore;$('page').textContent='第 '+page+' 頁';message(d.products.length||services.length?'':'此分類目前沒有上架商品。');}catch(e){message(e.message);}}
