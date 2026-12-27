@@ -625,6 +625,8 @@ Object.assign(translations,{"職人陳冠維｜吾鋼 WUGONG 製筆工藝師": "
 
 patterns.unshift(['已套用生日優惠券，折抵 NT${{0}}','Birthday coupon applied; discount NT${{0}}'],['{{0}}｜贈品：{{1}}（滿 NT${{2}} 可用）','{{0}} | Gift: {{1}} (orders from NT${{2}})'],['{{0}}｜贈品：{{1}}','{{0}} | Gift: {{1}}'],['{{0}}｜折抵 {{1}}%（滿 NT${{2}} 可用）','{{0}} | {{1}}% off (orders from NT${{2}})'],['{{0}}｜折抵 {{1}}%','{{0}} | {{1}}% off'],['{{0}}｜折抵 NT${{1}}（滿 NT${{2}} 可用）','{{0}} | NT${{1}} off (orders from NT${{2}})'],['{{0}}｜折抵 NT${{1}}','{{0}} | NT${{1}} off']);
 
+Object.assign(translations,{'wugong 吾鋼 LINE Pay（QR Code 付款）':'WUGONG LINE Pay (QR Code payment)'});
+
 // First-purchase offers; keys must match the published Chinese text.
 Object.assign(translations,{
 '首購優惠':'First-Purchase Offers','04 首購優惠':'04 First-Purchase Offers',

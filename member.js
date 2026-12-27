@@ -107,7 +107,7 @@ card.append(node('h3',order.order_number),node('span',states[order.status]||'處
   for(const [label,value]of [['收件人',order.customer_name],['電話',order.phone],['電子郵件',order.email],['收件國家',order.shipping_country==='TW'?'台灣':region.of(order.shipping_country)],['地址',order.address],['配送方式',order.shipping],['付款方式',payments[order.payment]||order.payment],['備註',(order.note||'').includes('\n配送運費：')?'配送運費：'+order.note.split('\n配送運費：').slice(1).join('\n配送運費：'):'無']]){const detail=node('dd',value);if(['收件人','電話','電子郵件','地址','備註','想跟我們說的話'].includes(label))detail.setAttribute('translate','no');dl.append(node('dt',label),detail);}
   details.append(dl);card.append(details,conversationPanel({api,order:order.order_number}));
   if(['bank','ecpay','ecpay_twqr','linepay'].includes(order.payment)&&order.status==='pending'){
-   const link=node('a',order.payment==='linepay'?'查看 LINE Pay 收款碼／付款回報':order.payment==='bank'?'查看匯款資料／回報':'查看付款狀態／繼續付款');link.href='/payment-return.html?'+new URLSearchParams({order:order.order_number,provider:order.payment});card.append(link);
+   const link=node('a',order.payment==='linepay'?'查看 LINE Pay QR Code／付款回報':order.payment==='bank'?'查看匯款資料／回報':'查看付款狀態／繼續付款');link.href='/payment-return.html?'+new URLSearchParams({order:order.order_number,provider:order.payment});card.append(link);
   }
   if(order.payment==='ecpay'&&order.status==='pending')card.append(node('p','若已完成付款，請稍後按「重新整理」查看結果，請勿重複付款。','hint'));
   const unpaidReleased=['expired','cancelled'].includes(order.status)&&order.reservation_state==='released';
