@@ -14,7 +14,10 @@ test('colours join separate products, keep their own stock and merge into one st
  assert.equal((await save('amber',{group:'pen',name:'琥珀',english:'Amber'})).status,200);
  assert.equal((await save('sky',{group:'pen',name:'青空',english:'Blue Sky'})).status,200);
  assert.equal((await save('copy',{group:'pen',name:'青空',english:''})).status,409);
- assert.equal((await save('half',{group:'',name:'青空',english:''})).status,400);
+ assert.equal((await save('half',{group:'pen',name:'',english:''})).status,400);
+ assert.equal((await save('none',{group:'',name:'',english:''})).status,200);assert.equal((await call('/api/catalog?sku=none')).data.products[0].colour,undefined);
+ assert.equal((await save('alone',{group:'',name:'檀木',english:'Sandalwood'})).status,200);
+ const alone=mergeColours((await call('/api/catalog?sku=alone')).data.products)[0];assert.equal(alone.colourLabel,'款式：檀木');assert.equal(alone.merged,undefined);
  sql.exec("UPDATE inventory SET available=15 WHERE sku='body-amber'");
  const found=(await call('/api/catalog?group=pen')).data.products;
  assert.deepEqual(found.map(p=>[p.sku,p.colour.name,p.available]).sort(),[['amber','琥珀',15],['sky','青空',0]]);

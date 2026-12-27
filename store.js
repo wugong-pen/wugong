@@ -9,7 +9,7 @@ async function productChoices(first, catalog) {
 }
 
 import {registerTranslation,registerVariant,translateText} from './i18n.js';
-import {productTitle,shopTitle} from './seo.js';import {restockButton} from './restock.js';import {mergeColours,colourMenu} from './product-colours.js';
+import {productTitle,shopTitle} from './seo.js';import {restockButton} from './restock.js';import {mergeColours,colourMenu,styleText} from './product-colours.js';
 const $=id=>document.getElementById(id),node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text??'';return e;},money=n=>'NT$ '+Number(n).toLocaleString('zh-TW');
 const message=s=>{$('store-message').textContent=s;};let page=1,products=[],selected;
 async function catalog(params){const r=await fetch('/api/catalog?'+new URLSearchParams(params),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'無法讀取商品');return d;}
@@ -26,7 +26,7 @@ if(document.body.dataset.page==='shop'){
  function productCard(p){
   // Show the English saved with each product; keep the shared nib names already in the dictionary.
   registerTranslation(p.name,p.english?.name);registerVariant(p.variant,p.english?.variant);
-  const card=node('article');card.className='store-card';const link=node('a');link.href='/product.html?sku='+encodeURIComponent(p.sku);if(p.images[0]){const img=node('img');img.src=p.images[0];img.alt=p.name;img.loading='lazy';link.append(img);}link.append(node('h2',p.name));card.append(link,node('p',p.variant),node('p',p.minimum<p.maximum?money(p.minimum)+'–'+money(p.maximum):money(p.price)),node('p',p.available>0?'可訂購':'暫時售完'));if(p.colourLabel)card.querySelector('p').after(node('p',p.colourLabel));if(p.available<1&&!p.colourLabel)card.append(restockButton(p));
+  const card=node('article');card.className='store-card';const link=node('a');link.href='/product.html?sku='+encodeURIComponent(p.sku);if(p.images[0]){const img=node('img');img.src=p.images[0];img.alt=p.name;img.loading='lazy';link.append(img);}link.append(node('h2',p.name));card.append(link,node('p',p.variant),node('p',p.minimum<p.maximum?money(p.minimum)+'–'+money(p.maximum):money(p.price)),node('p',p.available>0?'可訂購':'暫時售完'));if(p.colourLabel)card.querySelector('p').after(node('p',p.colourLabel));if(p.available<1&&!p.merged)card.append(restockButton(p));
   return card;
  }
  function customCard(brand){
@@ -89,6 +89,7 @@ if(document.body.dataset.page==='shop'){
   const options=list=>$('variant').replaceChildren(...list.map(p=>{const o=node('option',p.variant+' · '+money(p.price));o.value=p.sku;return o;}));
   const inColours=!!first.colour?.group&&products.some(p=>p.family!==first.family);options(inColours?products.filter(p=>p.family===first.family):products);
   if(inColours)colourMenu(products,first.family,document.querySelector('label[for="variant"]'),family=>{const list=products.filter(p=>p.family===family),next=list.find(p=>p.variant===selected?.variant)||list[0];options(list);$('variant').value=next.sku;history.replaceState(null,'',(u=>{u.searchParams.delete('family');u.searchParams.set('sku',next.sku);return u;})(new URL(location.href)));message('');render();});
+  else if(first.colour){const style=node('p',styleText(first));style.id='product-style';document.querySelector('label[for="variant"]').before(style);}
   $('variant').value=first.sku;$('variant').onchange=render;$('product-content').hidden=false;render();notebookOptions(first);}catch(e){message(e.message);}
  $('add').onclick=()=>{try{const quantity=Number($('quantity').value);if(!selected||!Number.isInteger(quantity)||quantity<1||quantity>Math.min(99,selected.available))throw Error('請確認購買數量');const cart=JSON.parse(localStorage.getItem('wugongCart')||'[]');if(!Array.isArray(cart))throw Error('購物車資料無法讀取');const old=cart.find(i=>i.id===selected.sku&&i.nib===selected.variant),total=quantity+(old?.quantity||0);if(total>Math.min(99,selected.available))throw Error('購物車內的數量已超過目前可售庫存');if(old){old.quantity=total;old.price=selected.price;old.product=selected.name;}else cart.push({id:selected.sku,product:selected.name,nib:selected.variant,price:selected.price,quantity,image:selected.images[0]||''});localStorage.setItem('wugongCart',JSON.stringify(cart));dispatchEvent(new Event('cartchange'));message('');showCartToast();}catch(e){message(e.message);}};
 }

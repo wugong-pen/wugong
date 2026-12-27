@@ -10,7 +10,7 @@ const integer=(v,min,max)=>{if(!Number.isSafeInteger(v)||v<min||v>max)fail(400,'
 const page=url=>integer(Number(url.searchParams.get('page')||1),1,100000);
 const pattern=url=>'%'+str(url.searchParams.get('q')||'',100).replace(/[\\%_]/g,'\\$&')+'%';
 const imagePath=v=>typeof v==='string'&&(/^\/media\/[a-f0-9]{64}$/.test(v)||/^\/?[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(v));
-const publicProduct=p=>({sku:p.sku,family:p.family,name:p.name,variant:p.variant,description:p.description,category:p.category,category_id:p.category_id||'',price:p.price,images:JSON.parse(p.images),available:p.available,version:p.version,video:p.video||'',english:{name:p.en_source_name===p.name?p.en_name||'':'',variant:p.en_source_variant===p.variant?p.en_variant||'':'',description:p.en_source_description===p.description?p.en_description||'':''},...(p.colour_group?{colour:{group:p.colour_group,name:p.colour_name,english:p.colour_english}}:{})});
+const publicProduct=p=>({sku:p.sku,family:p.family,name:p.name,variant:p.variant,description:p.description,category:p.category,category_id:p.category_id||'',price:p.price,images:JSON.parse(p.images),available:p.available,version:p.version,video:p.video||'',english:{name:p.en_source_name===p.name?p.en_name||'':'',variant:p.en_source_variant===p.variant?p.en_variant||'':'',description:p.en_source_description===p.description?p.en_description||'':''},...(p.colour_name?{colour:{group:p.colour_group,name:p.colour_name,english:p.colour_english}}:{})});
 const rows=async(env,query,...params)=>(await env.DB.prepare(query).bind(...params).all()).results;
 const assertion=env=>env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN changes()=1 THEN 1 ELSE 0 END');
 function audit(env,m,action,target,before,after,reason){return env.DB.prepare('INSERT INTO commerce_audit VALUES (?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),m.id,action,target,JSON.stringify(before),JSON.stringify(after),reason,stamp());}
@@ -118,12 +118,12 @@ export async function manageCommerce(request,env,url,m,body){
   if(p.category_id)statements.push(env.DB.prepare('INSERT INTO product_categories VALUES (?,?) ON CONFLICT(sku) DO UPDATE SET category_id=excluded.category_id').bind(sku,p.category_id));else statements.push(env.DB.prepare('DELETE FROM product_categories WHERE sku=?').bind(sku));
   if(d.english!==undefined){if(!d.english||typeof d.english!=='object'||Array.isArray(d.english))fail(400,'英文欄位格式不正確');const en={name:str(d.english.name||'',200),variant:str(d.english.variant||'',100),description:str(d.english.description||'',12000)};statements.push(env.DB.prepare('INSERT INTO product_english VALUES (?,?,?,?,?,?,?) ON CONFLICT(sku) DO UPDATE SET name=excluded.name,variant=excluded.variant,description=excluded.description,source_name=excluded.source_name,source_variant=excluded.source_variant,source_description=excluded.source_description').bind(sku,en.name,en.variant,en.description,p.name,p.variant,p.description));}
   if(d.colour!==undefined){
-   if(!d.colour||typeof d.colour!=='object'||Array.isArray(d.colour))fail(400,'顏色欄位格式不正確');
+   if(!d.colour||typeof d.colour!=='object'||Array.isArray(d.colour))fail(400,'款式欄位格式不正確');
    const colour={group:str(d.colour.group||'',100),name:str(d.colour.name||'',50),english:str(d.colour.english||'',50)};
-   if(!colour.group!==!colour.name)fail(400,'顏色與同款代碼請一起填寫，或一起留空');
-   if(colour.group){
-    if(!/^[a-zA-Z0-9\u3400-\u9fff_-]{1,100}$/.test(colour.group))fail(400,'同款代碼僅能使用中英文字、數字、底線或連字號');
-    if(await env.DB.prepare('SELECT family FROM product_colours WHERE grp=? AND name=? AND family<>?').bind(colour.group,colour.name,p.family).first())fail(409,'同款商品已有這個顏色');
+   if(colour.group&&!colour.name)fail(400,'填寫同款代碼時，請一併填寫款式');
+   if(colour.name){
+    if(colour.group&&!/^[a-zA-Z0-9\u3400-\u9fff_-]{1,100}$/.test(colour.group))fail(400,'同款代碼僅能使用中英文字、數字、底線或連字號');
+    if(colour.group&&await env.DB.prepare('SELECT family FROM product_colours WHERE grp=? AND name=? AND family<>?').bind(colour.group,colour.name,p.family).first())fail(409,'同款商品已有這個款式');
     statements.push(env.DB.prepare('INSERT INTO product_colours(family,grp,name,english) VALUES (?,?,?,?) ON CONFLICT(family) DO UPDATE SET grp=excluded.grp,name=excluded.name,english=excluded.english').bind(p.family,colour.group,colour.name,colour.english));
    }else statements.push(env.DB.prepare('DELETE FROM product_colours WHERE family=?').bind(p.family));
   }
