@@ -49,7 +49,7 @@ if(document.body.dataset.page==='shop'){
   return card;
  }
  async function load(){message('正在讀取商品…');$('products').replaceChildren();$('previous').disabled=$('next').disabled=true;try{const d=await catalog({category:$('category').value,q:$('search').value,page});const isNotebook=p=>notebookSkus.includes(p.sku);
-  const groupNotebooks=$('category').value==='change-notebooks'&&d.products.some(isNotebook);
+  const groupNotebooks=['change','change-notebooks'].includes($('category').value)&&d.products.some(isNotebook);
   let combined;
   if(groupNotebooks){
    const options=$('search').value?(await catalog({category:'change-notebooks'})).products:d.products;
