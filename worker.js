@@ -1,5 +1,5 @@
 import {memberBirthdayCoupons,queueBirthdayGreetings,birthdayUnsubscribe} from './birthday-coupons.js';
-import {queueInquiry,listInquiries} from './order-notifications.js';
+import {queueInquiry,listInquiries,queueRestock} from './order-notifications.js';
 import {manageLogistics,logisticsNotify} from './logistics.js';
 import {liveEnabled,liveSchema,reportBank,confirmBank,reportLinePay,confirmLinePay} from './live-payments.js';
 import {newsletterSchema,newsletterPreferenceStatement,memberNewsletter,manageNewsletters,prepareNewsletterDeliveries,newsletterUnsubscribe} from './newsletter-store.js';
@@ -421,6 +421,16 @@ async function api(request,env,url,ctx) {
   if(path==='/api/payments/ecpay/notify')return notify(request,env);
   if(!['GET','HEAD'].includes(method)&&(request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')==='cross-site')) fail(403,'請從本站頁面操作');
   if(path==='/api/inquiries'&&method==='POST'){await rate(env,'inquiry-ip:'+(request.headers.get('CF-Connecting-IP')||'local'),5);const result=await queueInquiry(env,await body(request));const task=drainNotifications(env).catch(()=>console.error('Inquiry email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;return json({success:true,...result});}
+  if(path==='/api/restock'&&method==='POST'){
+    await rate(env,'restock-ip:'+(request.headers.get('CF-Connecting-IP')||'local'),15);
+    const m=await session(request,env,false),d=await body(request);
+    if(typeof d.sku!=='string'||!d.sku||d.sku.length>100)fail(400,'請選擇商品');
+    const product=(await siteRead(env,'/api/catalog?'+new URLSearchParams({sku:d.sku}))).products[0];
+    if(!product)fail(404,'此商品已下架或不存在。');if(product.available>0)fail(409,'此商品目前可以訂購，請重新整理頁面。');
+    await queueRestock(env,product,m,d);
+    const task=drainNotifications(env).catch(()=>console.error('Restock email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;
+    return json({success:true});
+  }
   if(path.startsWith('/api/admin/')||path==='/api/orders'||path==='/api/order/status')return adminApi(request,env,url,ctx);
   if(path==='/api/cvs/start'&&method==='POST'){const m=await session(request,env);await rate(env,`cvs:${m.id}`,30);return json({success:true,...await startStoreMap(env,m,await body(request),url.origin)});}
   if(path==='/api/cvs/selection'&&method==='GET'){const m=await session(request,env);return json({success:true,store:await selectedStore(env,m,url.searchParams.get('token'))});}

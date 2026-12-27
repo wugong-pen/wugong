@@ -58,7 +58,7 @@ export async function drainNotifications(env,send=fetch){
 export async function notificationStatus(env,number){
  await notificationSchema(env);
  const rows=await env.DB.prepare('SELECT id,order_number,state,attempts,next_attempt,last_error,created_at,sent_at FROM order_notifications WHERE (? IS NULL OR order_number=? OR id=? OR id=? OR id=? OR id=? OR id LIKE ? OR id LIKE ? OR id=? OR id LIKE ?) ORDER BY created_at DESC LIMIT 10').bind(number||null,number||null,'buyer-confirmed/'+number,'buyer-shipped/'+number,'buyer-care/'+number,'buyer-paid/'+number,'bank-report/'+number+'/%','order-message/'+number+'/%','member-delete/'+number,'late-payment/'+number+'/%').all();
- return {recipient:ADMIN_EMAIL,configured:notificationConfigured(env),notifications:rows.results.map(r=>({...r,order_number:r.order_number||(r.id.startsWith('inquiry/')?'客製化詢問':r.id.startsWith('order-message/')?r.id.split('/')[1]:r.id.startsWith('newsletter')?'電子報':/^(buyer-preview|newyear-preview)\//.test(r.id)?'內容預覽':r.id.startsWith('buyer-newyear/')?r.id.split('/')[1]+' 新年問候':r.id.startsWith('buyer-birthday/')?r.id.split('/')[1]+' 生日祝賀':(r.id.startsWith('buyer-')||/^(bank-report|member-delete|late-payment)\//.test(r.id))?r.id.split('/')[1]:null),kind:r.id.startsWith('inquiry/')?'inquiry':r.id.startsWith('order-message/')?'order_message':r.id.startsWith('bank-report/')?'bank_report':r.id.startsWith('member-delete/')?'member_delete':r.id.startsWith('late-payment/')?'late_payment':r.id.startsWith('buyer-paid/')?'buyer_paid':r.id.startsWith('newsletter')?'newsletter':r.id.startsWith('newyear-preview/')?'newyear_preview':r.id.startsWith('buyer-newyear/')?'buyer_newyear':r.id.startsWith('buyer-birthday/')?'buyer_birthday':r.id.startsWith('buyer-preview/')?'buyer_preview':r.id.startsWith('buyer-care/')?'buyer_care':r.id.startsWith('buyer-shipped/')?'buyer_shipped':r.id.startsWith('buyer-confirmed/')?'buyer_confirmed':'admin'}))};
+ return {recipient:ADMIN_EMAIL,configured:notificationConfigured(env),notifications:rows.results.map(r=>({...r,order_number:r.order_number||(r.id.startsWith('inquiry/')?'客製化詢問':r.id.startsWith('restock/')?'完售商品':r.id.startsWith('order-message/')?r.id.split('/')[1]:r.id.startsWith('newsletter')?'電子報':/^(buyer-preview|newyear-preview)\//.test(r.id)?'內容預覽':r.id.startsWith('buyer-newyear/')?r.id.split('/')[1]+' 新年問候':r.id.startsWith('buyer-birthday/')?r.id.split('/')[1]+' 生日祝賀':(r.id.startsWith('buyer-')||/^(bank-report|member-delete|late-payment)\//.test(r.id))?r.id.split('/')[1]:null),kind:r.id.startsWith('inquiry/')?'inquiry':r.id.startsWith('restock/')?'restock':r.id.startsWith('order-message/')?'order_message':r.id.startsWith('bank-report/')?'bank_report':r.id.startsWith('member-delete/')?'member_delete':r.id.startsWith('late-payment/')?'late_payment':r.id.startsWith('buyer-paid/')?'buyer_paid':r.id.startsWith('newsletter')?'newsletter':r.id.startsWith('newyear-preview/')?'newyear_preview':r.id.startsWith('buyer-newyear/')?'buyer_newyear':r.id.startsWith('buyer-birthday/')?'buyer_birthday':r.id.startsWith('buyer-preview/')?'buyer_preview':r.id.startsWith('buyer-care/')?'buyer_care':r.id.startsWith('buyer-shipped/')?'buyer_shipped':r.id.startsWith('buyer-confirmed/')?'buyer_confirmed':'admin'}))};
 }
 export async function queueTestNotification(env){
  await notificationSchema(env);const id='notification-test/'+crypto.randomUUID();
@@ -238,6 +238,19 @@ export async function queueInquiry(env,d){
  const row=await env.DB.prepare('SELECT payload FROM order_notifications WHERE id=?').bind(id).first();
  if(row?.payload!==serialized)throw Object.assign(new Error('請重新整理表單 / Please reload the form.'),{status:409});
  return {reference:d.key};
+}
+// Owner notice for a sold-out item: one per customer, product and Taiwan day.
+export async function queueRestock(env,product,member,d){
+ const invalid=()=>Object.assign(new Error('請確認姓名與電子郵件。'),{status:400}),field=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max||/[\r\n]/.test(v))throw invalid();return v.trim();};
+ if(!member&&(d.consent!==true||d.website))throw invalid();
+ const name=member?member.name:field(d.name,100),email=member?member.email:field(d.email,254);
+ if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email))throw invalid();
+ const stamp=new Date(),day=new Date(stamp.getTime()+8*3600000).toISOString().slice(0,10);
+ const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(product.sku+'\n'+email.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
+ const title=product.name.replace(/\s+/g,' ').trim();
+ const payload={from:env.MAIL_FROM||'WUGONG <noreply@mail.wugong-pen.com>',to:[ADMIN_EMAIL],reply_to:email,subject:'【貨到通知登記】'+title,text:`有客人登記貨到通知。商品到貨後，直接回覆此信即可通知客人。\n\n商品：${title}\n規格：${product.variant}\n商品代碼：${product.sku}\n商品頁面：${env.MAIL_ORIGIN||FALLBACK_ORIGIN}/product?sku=${encodeURIComponent(product.sku)}\n\n姓名：${name}\nEmail：${email}\n${member?.phone?'電話：'+member.phone+'\n':''}身分：${member?'會員':'訪客（Email 未經驗證）'}\n使用語言：${d.language==='en'?'英文':'中文'}\n登記時間：${stamp.toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})}（台灣時間）`};
+ await notificationSchema(env);
+ await env.DB.prepare('INSERT INTO order_notifications(id,payload,created_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING').bind(`restock/${day}/${hash}`,JSON.stringify(payload),stamp.toISOString()).run();
 }
 export async function listInquiries(env,page){
  if(!Number.isSafeInteger(page)||page<1||page>10000)throw invalidInquiry();
