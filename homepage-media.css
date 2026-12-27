@@ -19,4 +19,5 @@
 .home-page .hero-slide-more{flex:0 0 auto;width:auto;margin-right:12px;padding:10px 20px;border:1px solid #d7b36a;border-radius:4px;background:rgba(17,17,17,.82);color:#d7b36a;font-size:17px;text-decoration:none}
 .hero-slide-controls button:focus-visible,.hero-slide-more:focus-visible{outline:3px solid #f0d392;outline-offset:2px}
 @media(max-width:600px){#home.has-slides{padding-bottom:150px}.home-page .hero-slide-controls:has(.hero-slide-more:not([hidden]))::before{content:"";order:0;flex-basis:100%;height:0}.home-page .hero-slide-more{margin:0 0 4px}}
+@media(max-width:768px) and (orientation:portrait){.hero-slide.is-wide{overflow:hidden;background-image:none!important}.hero-slide.is-wide::before,.hero-slide.is-wide::after{content:"";position:absolute;background-image:var(--photo);background-repeat:no-repeat;background-position:center}.hero-slide.is-wide::before{inset:-40px;background-size:cover;filter:blur(22px) brightness(.45)}.hero-slide.is-wide::after{inset:0;background-size:contain}}
 @media(prefers-reduced-motion:reduce){.hero-slide{transition:none}}

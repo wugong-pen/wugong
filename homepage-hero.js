@@ -16,7 +16,9 @@ export function renderHero(config,preview=false){
  const cover=node('a','hero-slide-link');cover.tabIndex=-1;cover.setAttribute('aria-hidden','true');const controls=node('div','hero-slide-controls'),more=node('a','hero-slide-more','了解更多 →');
  let current=0,hover=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
  // Load a photo only when it is showing or next in line.
- const load=i=>{const s=slides[i],el=layers[i];if(el.style.backgroundImage)return;const shade=s.text?config.overlay/100:0;el.style.backgroundImage=`linear-gradient(rgba(0,0,0,${shade}),rgba(0,0,0,${shade})),url("${s.src}")`;el.style.backgroundPosition='center,'+s.position;el.style.backgroundSize='cover,'+s.fit;el.style.backgroundRepeat='no-repeat';el.style.backgroundColor=config.background;};
+ const load=i=>{const s=slides[i],el=layers[i];if(el.style.backgroundImage)return;const shade=s.text?config.overlay/100:0;el.style.backgroundImage=`linear-gradient(rgba(0,0,0,${shade}),rgba(0,0,0,${shade})),url("${s.src}")`;el.style.backgroundPosition='center,'+s.position;el.style.backgroundSize='cover,'+s.fit;el.style.backgroundRepeat='no-repeat';el.style.backgroundColor=config.background;
+  // Phones show a wide poster whole instead of cutting off its sides; see .is-wide in homepage-media.css.
+  if(!s.text){const photo=new Image();photo.onload=()=>{if(photo.naturalWidth>photo.naturalHeight){el.style.setProperty('--photo',`url("${s.src}")`);el.classList.add('is-wide');}};photo.src=s.src;}};
  const dots=slides.map((s,i)=>{const b=node('button','hero-slide-dot');b.type='button';b.setAttribute('aria-label',`${i+1} / ${slides.length}`);listen(b,'click',()=>{show(i);restart();});return b;});
  function show(i){
   current=position=(i+slides.length)%slides.length;load(current);if(slides.length>1)load((current+1)%slides.length);
