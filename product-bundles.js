@@ -10,11 +10,18 @@ export const bundleRecipes={
 };
 export const notebookSkus=[...notebookSingles,...Object.keys(bundleRecipes).filter(s=>s.startsWith('change-tr-'))];
 export const mugSkus=['change-mug-single','change-mug-pair'];
+// A listing deadline covers every variant of a product. No row means the product stays listed.
+const listingReady=new WeakSet();
+export async function listingSchema(env){
+ if(listingReady.has(env.DB))return;
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS product_listing(family TEXT PRIMARY KEY,ends_at TEXT NOT NULL)').run();listingReady.add(env.DB);
+}
+export const listingOpen=family=>`NOT EXISTS(SELECT 1 FROM product_listing l WHERE l.family=${family} AND l.ends_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
 export async function bundleParts(env,sku){
- const recipe=bundleRecipes[sku];if(!recipe)return null;
+ const recipe=bundleRecipes[sku];if(!recipe)return null;await listingSchema(env);
  return Promise.all(recipe.map(async part=>{
-  const p=await env.DB.prepare('SELECT p.sku,p.version,p.active,p.family,f.stock_sku,f.confirmed,i.available FROM products p JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.sku=?').bind(part.sku).first();
-  return {...part,...p,ready:!!p&&p.active===1&&p.confirmed===1};
+  const p=await env.DB.prepare('SELECT p.sku,p.version,p.active,p.family,f.stock_sku,f.confirmed,i.available,'+listingOpen('p.family')+' AS open FROM products p JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.sku=?').bind(part.sku).first();
+  return {...part,...p,ready:!!p&&p.active===1&&p.open===1&&p.confirmed===1};
  }));
 }
 export function bundleAvailable(parts){return parts.every(p=>p.ready)?Math.max(0,Math.min(...parts.map(p=>Math.floor(p.available/p.units)))):0;}

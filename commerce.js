@@ -2,7 +2,7 @@ import {productTranslations} from './product-translations.js';
 import {firstGiftForOrder} from './first-purchase.js';
 import {COUNTRY_CODES} from './countries.js';
 import {manageModules} from './modules.js';
-import {bundleParts,bundleAvailability} from './product-bundles.js';
+import {bundleParts,bundleAvailability,listingSchema,listingOpen} from './product-bundles.js';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const stamp=()=>new Date().toISOString();
 const str=(v,max=200)=>{if(typeof v!=='string'||v.length>max)fail(400,'文字欄位格式或長度不正確');return v.trim();};
@@ -32,10 +32,10 @@ function warrantyDate(v){v=str(v,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.
 
 export async function catalogQuote(env,items){
  if(!Array.isArray(items)||items.length<1||items.length>50)fail(400,'請確認購物車商品');
- const counts=new Map(),result=[];
+ await listingSchema(env);const counts=new Map(),result=[];
  for(const item of items){
   if(!item||typeof item!=='object')fail(400,'請確認購物車商品');
-  const sku=str(item.id,100),p=await env.DB.prepare('SELECT * FROM products WHERE sku=? AND active=1').bind(sku).first();
+  const sku=str(item.id,100),p=await env.DB.prepare('SELECT * FROM products WHERE sku=? AND active=1 AND '+listingOpen('products.family')).bind(sku).first();
   if(!p||item.nib!==p.variant)fail(409,'商品已下架或規格已變更，請重新加入購物車');
   const stock=await env.DB.prepare('SELECT * FROM product_families WHERE family=? AND confirmed=1').bind(p.family).first();if(!stock)fail(409,'此筆款正在核對庫存，暫時無法訂購');
   if(p.category==='pen'&&!await env.DB.prepare('SELECT name FROM nib_types WHERE name=? AND active=1').bind(p.variant).first())fail(409,'此尖型已停用');
@@ -48,8 +48,8 @@ export async function catalogQuote(env,items){
  return {items:result,total:result.reduce((s,i)=>s+i.price*i.quantity,0),shippingFee:0,currency:'TWD'};
 }
 export function catalogGuards(env,items){return items.flatMap(i=>[
- env.DB.prepare("INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM products WHERE sku=? AND version=? AND active=1 AND price=? AND (category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=products.variant AND n.active=1))) THEN 1 ELSE 0 END").bind(i.id,i.catalogVersion,i.price),
- ...(i.stockComponents||[]).map(p=>env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM products p JOIN product_families f ON f.family=p.family WHERE p.sku=? AND p.version=? AND p.active=1 AND f.confirmed=1 AND f.stock_sku=?) THEN 1 ELSE 0 END').bind(p.id,p.version,p.stockId))
+ env.DB.prepare("INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM products WHERE sku=? AND version=? AND active=1 AND price=? AND "+listingOpen('products.family')+" AND (category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=products.variant AND n.active=1))) THEN 1 ELSE 0 END").bind(i.id,i.catalogVersion,i.price),
+ ...(i.stockComponents||[]).map(p=>env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM products p JOIN product_families f ON f.family=p.family WHERE p.sku=? AND p.version=? AND p.active=1 AND '+listingOpen('p.family')+' AND f.confirmed=1 AND f.stock_sku=?) THEN 1 ELSE 0 END').bind(p.id,p.version,p.stockId))
  ]);}
 export async function publicCommerce(request,env,url){
  if(url.pathname.startsWith('/media/')&&request.method==='GET'){
@@ -58,8 +58,8 @@ export async function publicCommerce(request,env,url){
  }
  if(url.pathname==='/api/categories'&&request.method==='GET')return{categories:await rows(env,'SELECT * FROM categories ORDER BY parent,name')};
  if(url.pathname==='/api/catalog'&&request.method==='GET'){
-  await englishSchema(env);
-  let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
+  await englishSchema(env);await listingSchema(env);
+  let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND "+listingOpen('p.family')+" AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
   for(const key of ['sku','family'])if(url.searchParams.get(key)){query+=` AND p.${key}=?`;params.push(str(url.searchParams.get(key),100));}
   if(url.searchParams.get('category')){query+=" AND (p.category=? OR EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND (c.id=? OR c.parent=?)))";const c=str(url.searchParams.get('category'),100);params.push(c,c,c);}
   if(url.searchParams.get('q')){const q=str(url.searchParams.get('q'),100).toLowerCase(),names=Object.entries(productTranslations).filter(([source,en])=>source.length<=100&&!source.includes('\n')&&en.toLowerCase().includes(q)).map(([source])=>source);query+=" AND (p.name LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\'"+(names.length?' OR p.name IN ('+names.map(()=>'?').join(',')+')':'')+')';params.push(pattern(url),pattern(url),...names);}
@@ -84,12 +84,12 @@ export async function manageCommerce(request,env,url,m,body){
  if(path.startsWith('/api/admin/member'))await env.DB.prepare("CREATE TABLE IF NOT EXISTS member_contacts(member_id TEXT PRIMARY KEY REFERENCES members(id),offline INTEGER NOT NULL DEFAULT 0,email TEXT NOT NULL DEFAULT '',purchases TEXT NOT NULL DEFAULT '[]',version INTEGER NOT NULL DEFAULT 1)").run();
  if(path==='/api/admin/images'&&method==='POST')return upload(request,env);
  if(path==='/api/admin/products'&&method==='GET'){
-  await englishSchema(env);
+  await englishSchema(env);await listingSchema(env);
   const brand=str(url.searchParams.get('brand')||'',100),filter=brand==='unclassified'?' AND NOT EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND c.parent IS NOT NULL)':brand?' AND EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND c.parent=?)':'';
-  const r=await rows(env,"SELECT p.*,(SELECT category_id FROM product_categories WHERE sku=p.sku) AS category_id,i.available,i.sold"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE (p.name LIKE ? ESCAPE '\\' OR p.sku LIKE ? ESCAPE '\\')"+filter+" ORDER BY p.updated_at DESC,p.sku LIMIT 21 OFFSET ?",pattern(url),pattern(url),...(brand&&brand!=='unclassified'?[brand]:[]),(page(url)-1)*20);return{products:await Promise.all(r.slice(0,20).map(async p=>({...publicProduct(await bundleAvailability(env,p)),active:p.active,sold:p.sold}))),hasMore:r.length>20};
+  const r=await rows(env,"SELECT p.*,(SELECT category_id FROM product_categories WHERE sku=p.sku) AS category_id,(SELECT ends_at FROM product_listing WHERE family=p.family) AS ends_at,"+listingOpen('p.family')+" AS open,i.available,i.sold"+englishColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE (p.name LIKE ? ESCAPE '\\' OR p.sku LIKE ? ESCAPE '\\')"+filter+" ORDER BY p.updated_at DESC,p.sku LIMIT 21 OFFSET ?",pattern(url),pattern(url),...(brand&&brand!=='unclassified'?[brand]:[]),(page(url)-1)*20);return{products:await Promise.all(r.slice(0,20).map(async p=>({...publicProduct(await bundleAvailability(env,p)),active:p.active,sold:p.sold,ends_at:p.ends_at||'',ended:!p.open}))),hasMore:r.length>20};
  }
  if(path==='/api/admin/product'&&method==='POST'){
-  await englishSchema(env);
+  await englishSchema(env);await listingSchema(env);
   const d=await body(request),sku=str(d.sku,100);if(!/^[a-zA-Z0-9\u3400-\u9fff_-]{1,100}$/.test(sku))fail(400,'商品代碼僅能使用中英文字、數字、底線或連字號');
   const old=await env.DB.prepare('SELECT * FROM products WHERE sku=?').bind(sku).first();if((old?.version||0)!==d.version)fail(409,'商品已更新，請重新載入');
   const p={sku,family:str(d.family||sku,100),name:str(d.name,200),variant:str(d.variant,100),description:str(d.description||'',12000),category:str(d.category,20),category_id:str(d.category_id||'',100),price:integer(d.price,1,10000000),active:integer(d.active,0,1),images:d.images};
@@ -97,12 +97,18 @@ export async function manageCommerce(request,env,url,m,body){
   if(!p.name||!p.variant||!['pen','ink','craft'].includes(p.category)||!Array.isArray(p.images)||p.images.length>6||!p.images.every(imagePath))fail(400,'請確認名稱、規格、分類與照片（最多六張）');
   for(const path of p.images.filter(i=>i.startsWith('/media/')))if(!await env.DB.prepare('SELECT id FROM product_images WHERE id=?').bind(path.slice(7)).first())fail(400,'照片不存在，請重新上傳');
   if(old&&p.family!==old.family)fail(400,'商品群組建立後不可變更');
+  const listed=(await env.DB.prepare('SELECT ends_at FROM product_listing WHERE family=?').bind(p.family).first())?.ends_at||'';let ends=listed;
+  if(d.ends_at!==undefined){
+   ends=str(d.ends_at||'',40);if(ends){if(!Number.isFinite(Date.parse(ends)))fail(400,'請填寫有效的自動下架時間');ends=new Date(ends).toISOString();}
+   if(p.active&&ends&&ends!==listed&&ends<=stamp())fail(400,'自動下架時間須晚於現在，或選擇不限時間');
+  }
   if(p.category==='pen'&&!await env.DB.prepare('SELECT name FROM nib_types WHERE name=? AND active=1').bind(p.variant).first())fail(400,'請先在尖型管理新增或啟用此尖型');
   const statements=old?[env.DB.prepare('UPDATE products SET family=?,name=?,variant=?,description=?,category=?,price=?,images=?,active=?,version=version+1,updated_at=? WHERE sku=? AND version=?').bind(p.family,p.name,p.variant,p.description,p.category,p.price,JSON.stringify(p.images),p.active,stamp(),sku,d.version)]:[env.DB.prepare('INSERT INTO inventory(sku,available) VALUES (?,0)').bind(sku),env.DB.prepare('INSERT INTO products(sku,family,name,variant,description,category,price,images,active,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(sku,p.family,p.name,p.variant,p.description,p.category,p.price,JSON.stringify(p.images),p.active,stamp())];
   statements.push(assertion(env),env.DB.prepare('INSERT OR IGNORE INTO inventory(sku,available) VALUES (?,0)').bind('body-'+p.family),env.DB.prepare('INSERT OR IGNORE INTO product_families(family,stock_sku,confirmed) VALUES (?,?,1)').bind(p.family,'body-'+p.family));
   if(p.category_id)statements.push(env.DB.prepare('INSERT INTO product_categories VALUES (?,?) ON CONFLICT(sku) DO UPDATE SET category_id=excluded.category_id').bind(sku,p.category_id));else statements.push(env.DB.prepare('DELETE FROM product_categories WHERE sku=?').bind(sku));
   if(d.english!==undefined){if(!d.english||typeof d.english!=='object'||Array.isArray(d.english))fail(400,'英文欄位格式不正確');const en={name:str(d.english.name||'',200),variant:str(d.english.variant||'',100),description:str(d.english.description||'',12000)};statements.push(env.DB.prepare('INSERT INTO product_english VALUES (?,?,?,?,?,?,?) ON CONFLICT(sku) DO UPDATE SET name=excluded.name,variant=excluded.variant,description=excluded.description,source_name=excluded.source_name,source_variant=excluded.source_variant,source_description=excluded.source_description').bind(sku,en.name,en.variant,en.description,p.name,p.variant,p.description));}
-  statements.push(audit(env,m,old?'product.update':'product.create',sku,old?{version:old.version,price:old.price,active:old.active}:null,{version:(old?.version||0)+1,price:p.price,active:p.active},'商品編輯'));await env.DB.batch(statements);return{sku};
+  if(ends!==listed)statements.push(ends?env.DB.prepare('INSERT INTO product_listing(family,ends_at) VALUES (?,?) ON CONFLICT(family) DO UPDATE SET ends_at=excluded.ends_at').bind(p.family,ends):env.DB.prepare('DELETE FROM product_listing WHERE family=?').bind(p.family));
+  statements.push(audit(env,m,old?'product.update':'product.create',sku,old?{version:old.version,price:old.price,active:old.active,ends_at:listed}:null,{version:(old?.version||0)+1,price:p.price,active:p.active,ends_at:ends},'商品編輯'));await env.DB.batch(statements);return{sku};
  }
  if(path==='/api/admin/stock'&&method==='POST'){fail(409,'請改用筆款共用庫存管理');
   const d=await body(request),sku=str(d.sku,100),delta=integer(d.delta,-100000,100000),expected=integer(d.expected,0,100000000),reason=str(d.reason,500);if(!delta||!reason||expected+delta<0)fail(400,'請填寫增減數量與原因，可售庫存不能小於零');

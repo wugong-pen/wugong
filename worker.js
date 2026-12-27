@@ -18,6 +18,7 @@ import {quote,paymentForm,notify,sandbox,reconcileEcpay,queryEcpay} from './ecpa
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import { COUNTRY_CODES } from './countries.js';
 import {catalogQuote,catalogGuards,publicCommerce,manageCommerce} from './commerce.js';
+import {listingOpen} from './product-bundles.js';
 import {SITE,pagePath,pages,staticMeta,productMeta,articleMeta,headTags,sitemapXml} from './seo.js';
 import {productTranslations} from './product-translations.js';
 const COOKIE = '__Host-wugong_session', TTL = 604800, MEMBER_IDLE_TTL = 21600;
@@ -616,7 +617,7 @@ async function publicSitemap(env){
   let products=[],entries=[],categories=[];
   try{products=(await all('/api/catalog','products')).map(withEnglish);}catch(error){console.error('Sitemap products skipped',error.message);}
   try{entries=await all('/api/content','entries');}catch(error){console.error('Sitemap articles skipped',error.message);}
-  try{categories=(await env.DB.prepare('SELECT DISTINCT pc.category_id AS id FROM product_categories pc JOIN products p ON p.sku=pc.sku WHERE p.active=1 ORDER BY id').all()).results.map(c=>c.id);}catch(error){console.error('Sitemap categories skipped',error.message);}
+  try{categories=(await env.DB.prepare('SELECT DISTINCT pc.category_id AS id FROM product_categories pc JOIN products p ON p.sku=pc.sku WHERE p.active=1 AND '+listingOpen('p.family')+' ORDER BY id').all()).results.map(c=>c.id);}catch(error){console.error('Sitemap categories skipped',error.message);}
   return sitemapXml(products,entries,categories);
 }
 export default {

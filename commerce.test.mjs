@@ -598,3 +598,17 @@ test('main photo slideshow keeps the first photo and publishes the others only w
  assert.equal((await call('/api/admin/homepage','GET')).data.config.slides.length,3);
  assert.deepEqual(publicHomepage({config:{},version:1}).config.slides,[]);sql.close();
 });
+
+test('a listing deadline takes every variant off sale on time and can be lifted',async()=>{
+ const {sql,env,call}=setup(),future=new Date(Date.now()+3600000).toISOString(),past=new Date(Date.now()-1000).toISOString();sql.exec("INSERT OR IGNORE INTO nib_types VALUES ('A',1),('B',1)");
+ const base={family:'timed',name:'限時商品',category:'ink',price:500,active:1,images:[],version:0},shown=async()=>(await call('/api/catalog?family=timed')).data.products.length,quote=sku=>catalogQuote(env,[{id:sku,nib:sku==='timed-a'?'A':'B',quantity:1}]);
+ for(const [sku,variant] of [['timed-a','A'],['timed-b','B']])assert.equal((await call('/api/admin/product','POST',{...base,sku,variant})).status,200);
+ assert.equal(await shown(),2);const row=async sku=>(await call('/api/admin/products?q='+sku)).data.products[0];assert.equal((await row('timed-a')).ends_at,'');
+ assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:1,ends_at:past})).status,400);assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:1,ends_at:'soon'})).status,400);
+ assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:1,ends_at:future})).status,200);assert.equal(await shown(),2);assert.equal((await row('timed-b')).ends_at,future);
+ const quoted=(await quote('timed-b')).items;sql.prepare('UPDATE product_listing SET ends_at=?').run(past);
+ assert.equal(await shown(),0);await assert.rejects(quote('timed-b'),/已下架/);await assert.rejects(env.DB.batch(catalogGuards(env,quoted)));assert.equal((await row('timed-b')).ended,true);
+ // Editing an expired product keeps its deadline; leaving the field out changes nothing.
+ assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:2,ends_at:past})).status,200);assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:3})).status,200);assert.equal(await shown(),0);
+ assert.equal((await call('/api/admin/product','POST',{...base,sku:'timed-a',variant:'A',version:4,ends_at:''})).status,200);assert.equal(await shown(),2);assert.equal((await quote('timed-b')).total,500);sql.close();
+});
