@@ -54,3 +54,36 @@
     grid-template-columns: 1fr;
   }
 }
+
+.social-page h3 {
+  margin: 32px 0 16px;
+  color: #d6b57f;
+  font-size: 1.35em;
+}
+
+/* Admin editor */
+.social-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+
+.social-tools button {
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.social-category {
+  min-width: 0;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #75654c;
+  border-radius: 6px;
+}
+
+.social-link-edit {
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid #484035;
+}

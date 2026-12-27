@@ -139,3 +139,7 @@ Order management and detail pages expose restricted notification status, plus an
 - 旅鼠宅工坊首購免運券是第一張（first_offers 的 mellowisle-shipping），原規則與已使用紀錄沿用，不會重複發放。
 - 同一品牌只能有一項啟用中的首購優惠；吾鋼・藏娥首購贈品設定也列入檢查。使用紀錄存於 first_offer_claims。
 - 舊的「首購專用券代碼」結帳頁沒有輸入欄位，已不提供新增；既有代碼仍會列出。
+
+### 官方社群分頁（2026-12-28）
+- 後台「官方社群」可新增、排序與刪除大標題、分類及連結，中英文名稱分開填寫。分類名稱可留空，連結會直接顯示在大標題下。
+- 尚未儲存過時使用頁面內建連結；儲存後存於 social_page，前台立即更新。僅接受 https 網址。

@@ -8,7 +8,7 @@ import {orderConversation,memberDeletePayload,annualUnsubscribe,queueNewYearGree
 import {readInvoice,manageInvoice} from './manual-invoice.js';
 import {shippingRegions,shippingQuote,shippingStatements,startStoreMap,storeMapReturn,selectedStore,storeStatements} from './shipping.js';
 import {firstOffers,publicOffers,appliedOffers,offerNote,firstOfferStatements,firstGiftQuote,firstGiftDetails,firstGiftKey,firstGiftStatements,firstSchema,giftPhone,giftNotice,memberFirstGifts} from './first-purchase.js';
-import {readHomepage,manageHomepage,retireHomepageCollections} from './homepage-store.js';
+import {readHomepage,manageHomepage,retireHomepageCollections,readSocialPage,manageSocialPage} from './homepage-store.js';
 import {publicHomepage} from './homepage-config.js';
 import {publicContent,manageContent} from './content-store.js';
 import {recommendedBenefit,discountQuote,memberSelectableCoupons,couponStatements,memberCardSchema,normalizeCardNumber,cardRegistrationStatement,readMemberCard,savePhysicalCard,memberCardQuote,memberCardOrderStatements,physicalCardOrder,memberCardShipment} from './modules.js';
@@ -313,6 +313,7 @@ async function adminApi(request,env,url,ctx) {
   if(path==='/api/admin/order-messages'){if(method!=='GET')await rate(env,'admin-message:'+m.id,60);const result=await orderConversation(request,env,url,m,true,body);if(result.queued){const task=drainNotifications(env).catch(()=>console.error('Conversation email deferred'));if(ctx?.waitUntil)ctx.waitUntil(task);else await task;}return json(result);}
   if(path==='/api/admin/logistics'){if(method!=='GET')await rate(env,`admin-logistics:${m.id}`,40);return json({success:true,...await manageLogistics(request,env,url,m,body)});}
   if(path==='/api/admin/newsletters'){if(method!=='GET')await rate(env,`admin-newsletter:${m.id}`,30);const result=await manageNewsletters(request,env,url,m,body);if(result.queued){const delivery=prepareNewsletterDeliveries(env).then(()=>drainNotifications(env)).catch(()=>console.error('Newsletter delivery deferred'));if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;}return json({success:true,...result});}
+  if(path==='/api/admin/official-social'){if(method!=='GET')await rate(env,`admin-social:${m.id}`,60);return json({success:true,...await manageSocialPage(request,env,m,body)});}
   if(path==='/api/admin/nib-guides'){if(method!=='GET')await rate(env,`admin-guide:${m.id}`,120);return json({success:true,...await manageGuides(request,env,url,m,body)});}
   if(['/api/admin/content','/api/admin/content-entry'].includes(path)){if(method!=='GET')await rate(env,`admin-content:${m.id}`,120);return json({success:true,...await manageContent(request,env,url,m,body)});}
   if(path==='/api/admin/homepage'){if(method!=='GET')await rate(env,`admin-homepage:${m.id}`,60);return json({success:true,...await manageHomepage(request,env,m,body)});}
@@ -414,6 +415,7 @@ async function consumeEmailToken(request,env,purpose) {
 }
 async function api(request,env,url,ctx) {
   const path=url.pathname,method=request.method;
+  if(path==='/api/official-social'&&method==='GET')return json({success:true,...await readSocialPage(env)});
   if(path==='/api/nib-guides'&&method==='GET')return json({success:true,...await listGuides(env,url)});
   if(['/api/content','/api/content-entry'].includes(path)&&method==='GET')return json({success:true,...await publicContent(env,url)});
   if(path==='/api/homepage'&&method==='GET')return json({success:true,...publicHomepage(await readHomepage(env))});

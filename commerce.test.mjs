@@ -758,3 +758,17 @@ test('uses recorded before the coupon list existed still count',async()=>{
  await firstSchema({DB:Object.create(env.DB)});await firstSchema({DB:Object.create(env.DB)});
  assert.equal(sql.prepare("SELECT count(*) n FROM first_offer_claims WHERE offer_id='mellowisle-shipping' AND member_id='owner' AND value=60").get().n,1);sql.close();
 });
+test('official social page keeps its links until saved, then follows the admin with titles, categories and safe links only',async()=>{
+ const {sql,call}=setup(),read=async()=>(await call('/api/official-social','GET',undefined,'')).data,save=(config,version,...rest)=>call('/api/admin/official-social','POST',{config,version},...rest);
+ const html=readFileSync(new URL('official-social.html',import.meta.url),'utf8'),first=await read();assert.equal(first.version,0);
+ for(const s of first.config.sections){assert.ok(html.includes('>'+s.zh+'<'));for(const l of s.categories.flatMap(c=>c.links))assert.ok(html.includes('href="'+l.url+'"')&&html.includes(l.zh),l.zh);}
+ assert.equal((html.match(/<li><a/g)||[]).length,9);assert.equal(first.config.sections.flatMap(s=>s.categories.flatMap(c=>c.links)).length,9);
+ const next=structuredClone(first.config);next.sections.push({zh:'合作夥伴',en:'Partners',categories:[{zh:'紙品',en:'Paper',links:[{zh:'範例',en:'',url:'https://example.com/a'}]}]});
+ for(const role of ['','member'])assert.equal((await save(next,0,role)).status,403);
+ assert.equal((await save(next,0,'admin',{Origin:'https://evil.test'})).status,403);
+ for(const url of ['javascript:alert(1)','http://example.com','example.com','https://user:pw@example.com','']){const bad=structuredClone(next);bad.sections[2].categories[0].links[0].url=url;assert.equal((await save(bad,0)).status,400,url);}
+ assert.equal((await save({sections:[]},0)).status,400);const unnamed=structuredClone(next);unnamed.sections[0].zh=' ';assert.equal((await save(unnamed,0)).status,400);
+ assert.equal((await save(next,0)).data.version,1);assert.deepEqual((await read()).config,next);assert.equal((await save(next,0)).status,409);
+ next.sections.reverse();assert.equal((await save(next,1)).data.version,2);assert.equal((await read()).config.sections[0].zh,'合作夥伴');
+ assert.equal(sql.prepare("SELECT count(*) n FROM commerce_audit WHERE action='social.update'").get().n,2);sql.close();
+});
