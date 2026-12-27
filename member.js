@@ -1,5 +1,5 @@
 import {conversationPanel} from './order-conversation.js';
-import {loadItemTranslations} from './i18n.js';
+import {loadItemTranslations,registerTranslation,translateText} from './i18n.js';
 import {countryOptions} from './countries.js';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
@@ -80,11 +80,11 @@ async function loadCoupons(){
    if(coupon.state==='available'){const copy=node('button','複製優惠碼');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(coupon.code);copy.textContent='已複製';}catch{copy.textContent='請手動輸入優惠碼';}};item.append(copy);}
    list.append(item);
   }
-  for(const offer of offers){
-   const item=node('li','');
-   item.append(node('strong',offer.title),node('span','首次購買吾鋼或藏娥商品，兩品牌合計滿 NT$500，即贈首購禮一份。'),node('span',offer.description),node('span',offer.region==='TW'?'台灣收件':'海外收件','hint'),node('span',offer.active?stateLabel(state):'活動暫停','hint'));
-   list.append(item);
-  }
+  const open=offers.filter(o=>o.active),gift=node('li',''),places=(open.length?open:offers).map(o=>[o.region==='TW'?'台灣收件':'海外收件',o.description]);
+  const gifts=places.map(p=>p.join('：')).join('｜');
+  registerTranslation(gifts,translateText(gifts)!==gifts?translateText(gifts):places.map(([place,item])=>translateText(place)+': '+translateText(item)).join(' | '));
+  gift.append(node('strong',offers[0].title),node('span','首次購買吾鋼或藏娥商品，兩品牌合計滿 NT$500，即贈首購禮一份。'),node('span',gifts),node('span',open.length?stateLabel(state):'活動暫停','hint'));
+  list.append(gift);
   const shipping=node('li','');
   shipping.append(node('strong','旅鼠宅工坊首購免運券'),node('span','首次購買旅鼠宅工坊商品，不限金額即可使用。'),node('span','台灣收件：免運費｜海外收件：運費折抵 NT$60'),node('span',stateLabel(shippingState),'hint'));
   list.append(shipping);
