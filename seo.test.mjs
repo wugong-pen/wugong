@@ -48,3 +48,11 @@ test('old shop addresses move permanently and current pages do not',async()=>{
  for(const [from,to] of Object.entries(moves)){const r=await request(official,from);assert.equal(r.status,301,from);assert.equal(r.headers.get('Location'),to,from);}
  for(const path of ['/','/?lang=en','/shop','/shop?category=wugong-wood','/product?sku=legacy-20&lang=en','/product.html?sku=legacy-20','/content?kind=blog','/article?id=x','/inquiry','/brands','/nib-guide','/member','/login.css','/%E0%A4%A'])assert.notEqual((await request(official,path)).status,301,path);
 });
+test('missing pages send visitors home but missing files and services stay 404',async()=>{
+ const missing={...env,ASSETS:{fetch:async()=>new Response(null,{status:404})}};
+ const visit=(path,init={headers:{Accept:'text/html,*/*'}})=>worker.fetch(new Request(official+path,init),missing);
+ for(const [path,to] of [['/no-such-page','/'],['/no-such-page.html','/'],['/a/b/c?x=1','/'],['/no-such-page?lang=en','/?lang=en']]){const r=await visit(path);assert.equal(r.status,302,path);assert.equal(r.headers.get('Location'),to,path);}
+ for(const path of ['/missing.jpg','/missing.js','/missing.css','/googlebase.xml','/logistics/unknown','/cvs/unknown','/newsletter/unknown'])assert.equal((await visit(path)).status,404,path);
+ assert.equal((await visit('/no-such-page',{headers:{Accept:'application/json'}})).status,404);
+ assert.equal((await visit('/no-such-page',{method:'POST',headers:{Accept:'text/html'}})).status,404);
+});
