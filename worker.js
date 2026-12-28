@@ -600,6 +600,27 @@ async function api(request,env,url,ctx) {
 const publicSearchSite=url=>url.origin==='https://wugong-pen.com';
 const privateSearchPath=url=>/^\/(?:admin(?:[-/.]|$)|api(?:\/|$)|member(?:[./]|$)|cart(?:[./]|$)|checkout(?:[./]|$)|payment-return(?:[./]|$)|logistics(?:\/|$)|cvs(?:\/|$)|newsletter(?:\/|$)|birthday-greetings(?:\/|$)|annual-greetings(?:\/|$)|wugong-linepay-qr\.png$)/i.test(url.pathname)||url.searchParams.has('homepage-preview');
 const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
+// Addresses from the previous shop, still listed by Google, move permanently to their current pages.
+const oldProducts={34:'product-egypt',35:'product-lushan',36:'product-huangshan',37:'product-fuji',38:'pojun-偃月刀尖',39:'sihuang-brass-偃月刀尖'};
+for(const id of [15,19,20,21,22,23,24,25,26,27,29,30,31,32,40])oldProducts[id]='legacy-'+id;
+const oldCategories={'世界奇木系列':'wugong-wood','傳統工藝':'wugong-traditional','手工墨水':'wugong-ink','特殊筆款':'wugong-special'};
+export function oldShopRedirect(url){
+  let path;try{path=decodeURIComponent(url.pathname);}catch{return null;}
+  let [route,...extra]=path.split('&');
+  const query=new URLSearchParams(extra.join('&'));
+  for(const [key,value] of url.searchParams)if(!query.has(key))query.set(key,value);
+  if(route==='/index.php')route='/'+(query.get('route')||'');
+  route=route.replace(/\/+$/,'')||'/';
+  if(route==='/')return path.startsWith('/index.php')?'/':null;
+  if(route==='/product/product'){const sku=Object.hasOwn(oldProducts,query.get('product_id'))&&oldProducts[query.get('product_id')];return sku?'/product?sku='+encodeURIComponent(sku):'/shop';}
+  if(Object.hasOwn(oldCategories,route.slice(1)))return '/shop?category='+oldCategories[route.slice(1)];
+  if(/^\/(?:product\/(?:category|search|latest|special)|latest|special|bestsellers|search)$/.test(route))return '/shop';
+  if(/^\/(?:blog(?:\/.*)?|information\/(?:news|notice))$/.test(route))return '/content';
+  if(/^\/(?:contact|information\/contact|pages\/聯絡我們)$/.test(route))return '/inquiry';
+  if(/^\/(?:account(?:\/.*)?|login|order|guestorder|return)$/.test(route))return '/member';
+  if(/^\/(?:pages\/[^/]+|sitemap|common\/home)$/.test(route))return '/';
+  return null;
+}
 // Search metadata is optional: a lookup failure must never block the page itself.
 const siteRead=(env,path)=>{const url=new URL(path,SITE);return url.pathname.startsWith('/api/content')?publicContent(env,url):publicCommerce(new Request(url),env,url);};
 const squash=v=>String(v??'').trim().replace(/\s+/g,' ');
@@ -652,6 +673,8 @@ export default {
       else if(url.pathname==='/sitemap.xml')response=publicSearchSite(url)?new Response(await publicSitemap(env),{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}}):new Response(null,{status:404});
       else if(/^\/checkout(?:\.html)?\/?$/.test(url.pathname)&&!await session(request,env,false))response=new Response(null,{status:303,headers:{Location:'/member.html?next=checkout','Cache-Control':'no-store'}});
       else{
+        const moved=['GET','HEAD'].includes(request.method)&&oldShopRedirect(url);
+        if(moved)return new Response(null,{status:301,headers:{Location:moved,'Cache-Control':'public, max-age=3600'}});
         if(/^\/collection(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/content.html','Cache-Control':'no-store'}});
         const workshopPage=url.pathname.match(/^\/(mellowisle-(?:pens|collaborations))(?:\.html)?\/?$/);
         if(workshopPage)return new Response(null,{status:302,headers:{Location:'/shop.html?category='+workshopPage[1],'Cache-Control':'no-store'}});
