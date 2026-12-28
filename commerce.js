@@ -2,7 +2,7 @@ import {productTranslations} from './product-translations.js';
 import {firstGiftForOrder} from './first-purchase.js';
 import {COUNTRY_CODES} from './countries.js';
 import {manageModules} from './modules.js';
-import {bundleParts,bundleAvailability,listingSchema,listingOpen,salesSchema,activeSales,withSale,salePrice,saleStart,saleEnd,saleDays} from './product-bundles.js';
+import {nibSchema,nibColumns,formerNibs,bundleParts,bundleAvailability,listingSchema,listingOpen,salesSchema,activeSales,withSale,salePrice,saleStart,saleEnd,saleDays} from './product-bundles.js';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const stamp=()=>new Date().toISOString();
 const str=(v,max=200)=>{if(typeof v!=='string'||v.length>max)fail(400,'文字欄位格式或長度不正確');return v.trim();};
@@ -10,7 +10,7 @@ const integer=(v,min,max)=>{if(!Number.isSafeInteger(v)||v<min||v>max)fail(400,'
 const page=url=>integer(Number(url.searchParams.get('page')||1),1,100000);
 const pattern=url=>'%'+str(url.searchParams.get('q')||'',100).replace(/[\\%_]/g,'\\$&')+'%';
 const imagePath=v=>typeof v==='string'&&(/^\/media\/[a-f0-9]{64}$/.test(v)||/^\/?[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(v));
-const publicProduct=p=>({sku:p.sku,family:p.family,name:p.name,variant:p.variant,description:p.description,category:p.category,category_id:p.category_id||'',price:p.price,images:JSON.parse(p.images),available:p.available,version:p.version,video:p.video||'',english:{name:p.en_source_name===p.name?p.en_name||'':'',variant:p.en_source_variant===p.variant?p.en_variant||'':'',description:p.en_source_description===p.description?p.en_description||'':''},...(p.colour_name?{colour:{group:p.colour_group,name:p.colour_name,english:p.colour_english}}:{})});
+const publicProduct=p=>({sku:p.sku,family:p.family,name:p.name,variant:p.variant,description:p.description,category:p.category,category_id:p.category_id||'',price:p.price,images:JSON.parse(p.images),available:p.available,version:p.version,video:p.video||'',english:{name:p.en_source_name===p.name?p.en_name||'':'',variant:p.en_source_variant===p.variant?p.en_variant||'':'',description:p.en_source_description===p.description?p.en_description||'':''},...(p.nib_english?{nib_english:p.nib_english}:{}),...(formerNibs(p).length?{nib_former:formerNibs(p)}:{}),...(p.colour_name?{colour:{group:p.colour_group,name:p.colour_name,english:p.colour_english}}:{})});
 const rows=async(env,query,...params)=>(await env.DB.prepare(query).bind(...params).all()).results;
 const assertion=env=>env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN changes()=1 THEN 1 ELSE 0 END');
 const adminSale=s=>s?{name:s.name,english:s.english,kind:s.kind,value:s.value,...saleDays(s),state:s.ends_at<=stamp()?'ended':s.starts_at>stamp()?'planned':'running'}:null;
@@ -36,14 +36,14 @@ function warrantyDate(v){v=str(v,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.
 
 export async function catalogQuote(env,items){
  if(!Array.isArray(items)||items.length<1||items.length>50)fail(400,'請確認購物車商品');
- await listingSchema(env);const counts=new Map(),result=[],sales=await activeSales(env);
+ await listingSchema(env);await nibSchema(env);const counts=new Map(),result=[],sales=await activeSales(env);
  // One query for the whole cart keeps large carts within the database's per-request limit.
  for(const item of items)if(!item||typeof item!=='object')fail(400,'請確認購物車商品');
- const listed=new Map((await rows(env,"SELECT p.*,f.stock_sku,f.confirmed,c.id AS brand_category,c.parent AS brand_parent,EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1) AS nib_active FROM products p LEFT JOIN product_families f ON f.family=p.family LEFT JOIN product_categories pc ON pc.sku=p.sku LEFT JOIN categories c ON c.id=pc.category_id WHERE p.sku IN (SELECT value FROM json_each(?)) AND p.active=1 AND "+listingOpen('p.family'),JSON.stringify(items.map(item=>str(item.id,100))))).map(p=>[p.sku,p]));
+ const listed=new Map((await rows(env,"SELECT p.*,f.stock_sku,f.confirmed,c.id AS brand_category,c.parent AS brand_parent,EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1) AS nib_active"+nibColumns+" FROM products p LEFT JOIN product_families f ON f.family=p.family LEFT JOIN product_categories pc ON pc.sku=p.sku LEFT JOIN categories c ON c.id=pc.category_id WHERE p.sku IN (SELECT value FROM json_each(?)) AND p.active=1 AND "+listingOpen('p.family'),JSON.stringify(items.map(item=>str(item.id,100))))).map(p=>[p.sku,p]));
  for(const item of items){
   if(!item||typeof item!=='object')fail(400,'請確認購物車商品');
   const sku=str(item.id,100),p=listed.get(sku);
-  if(!p||item.nib!==p.variant)fail(409,'商品已下架或規格已變更，請重新加入購物車');
+  if(!p||(item.nib!==p.variant&&!formerNibs(p).includes(item.nib)))fail(409,'商品已下架或規格已變更，請重新加入購物車');
   if(p.confirmed!==1)fail(409,'此筆款正在核對庫存，暫時無法訂購');
   if(p.category==='pen'&&!p.nib_active)fail(409,'此尖型已停用');
   const quantity=integer(item.quantity,1,99),count=(counts.get(sku)||0)+quantity;integer(count,1,99);counts.set(sku,count);
@@ -66,8 +66,8 @@ export async function publicCommerce(request,env,url){
  }
  if(url.pathname==='/api/categories'&&request.method==='GET')return{categories:await rows(env,'SELECT * FROM categories ORDER BY parent,name')};
  if(url.pathname==='/api/catalog'&&request.method==='GET'){
-  await englishSchema(env);await listingSchema(env);await colourSchema(env);
-  let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+colourColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku"+colourJoin+" JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND "+listingOpen('p.family')+" AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
+  await englishSchema(env);await listingSchema(env);await colourSchema(env);await nibSchema(env);
+  let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+colourColumns+nibColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku"+colourJoin+" JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND "+listingOpen('p.family')+" AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
   for(const key of ['sku','family'])if(url.searchParams.get(key)){query+=` AND p.${key}=?`;params.push(str(url.searchParams.get(key),100));}
   if(url.searchParams.get('group')){query+=' AND k.grp=?';params.push(str(url.searchParams.get('group'),100));}
   if(url.searchParams.get('category')){query+=" AND (p.category=? OR EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND (c.id=? OR c.parent=?)))";const c=str(url.searchParams.get('category'),100);params.push(c,c,c);}

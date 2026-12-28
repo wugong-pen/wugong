@@ -1,5 +1,5 @@
 import {memberBirthdayCoupons,birthdaySchema,birthdayCode,birthdayEligible,birthdayTarget,birthdayAdminStats} from './birthday-coupons.js';
-import {bundleRecipes} from './product-bundles.js';
+import {bundleRecipes,nibSchema} from './product-bundles.js';
 import {manageShipping} from './shipping.js';
 import {manageFirstGift,firstSchema} from './first-purchase.js';
 import {youtubeId} from './content-model.js';
@@ -97,8 +97,26 @@ export async function manageModules(request,env,url,m,body){
   ss.push(audit(env,m,'product.copy',target,{family},{variants:source.length,available:0}));await env.DB.batch(ss);return{family:target};
  }
  if(path==='/api/admin/nibs'){
-  if(method==='GET')return{nibs:(await env.DB.prepare('SELECT * FROM nib_types ORDER BY name').all()).results};
-  if(method==='POST'){const d=await body(request),name=text(d.name,100),active=num(d.active,0,1);if(!name)fail(400,'請填寫尖型名稱');await env.DB.batch([env.DB.prepare('INSERT INTO nib_types VALUES (?,?) ON CONFLICT(name) DO UPDATE SET active=excluded.active').bind(name,active),audit(env,m,'nib.update',name,null,{active})]);return{};}
+  await nibSchema(env);await env.DB.prepare("CREATE TABLE IF NOT EXISTS product_english(sku TEXT PRIMARY KEY,name TEXT NOT NULL,variant TEXT NOT NULL,description TEXT NOT NULL,source_name TEXT NOT NULL,source_variant TEXT NOT NULL,source_description TEXT NOT NULL)").run();
+  if(method==='GET')return{nibs:(await env.DB.prepare("SELECT n.name,n.active,COALESCE(e.english,'') AS english,(SELECT count(*) FROM products p WHERE p.category='pen' AND p.variant=n.name) AS used,COALESCE((SELECT x.variant FROM product_english x JOIN products p ON p.sku=x.sku WHERE p.category='pen' AND p.variant=n.name AND x.source_variant=p.variant AND x.variant<>'' ORDER BY p.sku LIMIT 1),'') AS product_english FROM nib_types n LEFT JOIN nib_english e ON e.name=n.name ORDER BY n.name").all()).results};
+  if(method==='POST'){
+   const d=await body(request),name=text(d.name,100),active=num(d.active,0,1),previous=text(d.previous||'',100),english=d.english===undefined?null:text(d.english,100),renamed=!!previous&&previous!==name;if(!name)fail(400,'請填寫尖型名稱');
+   const exists=n=>env.DB.prepare('SELECT 1 FROM nib_types WHERE name=?').bind(n).first();
+   if(previous&&!await exists(previous))fail(409,'此尖型已更新，請重新整理後再編輯');
+   if(renamed&&await exists(name))fail(409,'已有相同名稱的尖型，請使用其他名稱');
+   const pens="SELECT sku FROM products WHERE category='pen' AND variant=?",used=(await env.DB.prepare("SELECT count(*) AS n FROM products WHERE category='pen' AND variant=?").bind(previous||name).first()).n;
+   // Renaming moves every product, English copy and earlier name together; placed orders keep the name they were sold under.
+   const ss=renamed?[env.DB.prepare('UPDATE nib_types SET name=?,active=? WHERE name=?').bind(name,active,previous),check(env),
+    env.DB.prepare("UPDATE products SET variant=?,version=version+1,updated_at=? WHERE category='pen' AND variant=?").bind(name,new Date().toISOString(),previous),
+    env.DB.prepare('UPDATE product_english SET source_variant=? WHERE source_variant=? AND sku IN ('+pens+')').bind(name,previous,name),
+    env.DB.prepare('DELETE FROM nib_english WHERE name=?').bind(name),env.DB.prepare('UPDATE nib_english SET name=? WHERE name=?').bind(name,previous),
+    env.DB.prepare('UPDATE nib_renames SET name=? WHERE name=?').bind(name,previous),env.DB.prepare('INSERT INTO nib_renames(former,name) VALUES (?,?) ON CONFLICT(former) DO UPDATE SET name=excluded.name').bind(previous,name)]
+    :[env.DB.prepare('INSERT INTO nib_types VALUES (?,?) ON CONFLICT(name) DO UPDATE SET active=excluded.active').bind(name,active)];
+   ss.push(env.DB.prepare('DELETE FROM nib_renames WHERE former=?').bind(name));
+   if(english)ss.push(env.DB.prepare('INSERT INTO nib_english(name,english) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET english=excluded.english').bind(name,english),env.DB.prepare('UPDATE product_english SET variant=? WHERE sku IN ('+pens+')').bind(english,name));
+   else if(english==='')ss.push(env.DB.prepare('DELETE FROM nib_english WHERE name=?').bind(name));
+   ss.push(audit(env,m,renamed?'nib.rename':'nib.update',name,renamed?{name:previous}:null,{active,...(english===null?{}:{english}),...(renamed?{products:used}:{})}));await env.DB.batch(ss);return{renamed,products:renamed?used:0};
+  }
  }
  if(path==='/api/admin/families'&&method==='GET')return{families:(await env.DB.prepare('SELECT f.*,i.available,i.sold,(SELECT name FROM products WHERE family=f.family LIMIT 1) AS name,(SELECT sum(available) FROM inventory WHERE sku IN(SELECT sku FROM products WHERE family=f.family)) AS legacy_available FROM product_families f JOIN inventory i ON i.sku=f.stock_sku ORDER BY f.family').all()).results};
  if(path==='/api/admin/family'&&method==='POST'){

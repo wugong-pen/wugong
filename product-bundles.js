@@ -17,6 +17,14 @@ export async function listingSchema(env){
  await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS product_listing(family TEXT PRIMARY KEY,ends_at TEXT NOT NULL)'),env.DB.prepare('CREATE TABLE IF NOT EXISTS product_opening(family TEXT PRIMARY KEY,starts_at TEXT NOT NULL)')]);listingReady.add(env.DB);
 }
 export const listingOpen=family=>`(NOT EXISTS(SELECT 1 FROM product_listing l WHERE l.family=${family} AND l.ends_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND NOT EXISTS(SELECT 1 FROM product_opening o WHERE o.family=${family} AND o.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')))`;
+// One English name per nib, plus earlier names so carts filled before a rename still check out.
+const nibReady=new WeakSet();
+export async function nibSchema(env){
+ if(nibReady.has(env.DB))return;
+ await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS nib_english(name TEXT PRIMARY KEY,english TEXT NOT NULL)'),env.DB.prepare('CREATE TABLE IF NOT EXISTS nib_renames(former TEXT PRIMARY KEY,name TEXT NOT NULL)')]);nibReady.add(env.DB);
+}
+export const nibColumns=",CASE WHEN p.category='pen' THEN (SELECT english FROM nib_english WHERE name=p.variant) END AS nib_english,CASE WHEN p.category='pen' THEN (SELECT json_group_array(former) FROM nib_renames WHERE name=p.variant) END AS nib_former";
+export const formerNibs=p=>JSON.parse(p.nib_former||'[]');
 export async function bundleParts(env,sku){
  const recipe=bundleRecipes[sku];if(!recipe)return null;await listingSchema(env);
  return Promise.all(recipe.map(async part=>{
