@@ -18,11 +18,15 @@ if(document.body.dataset.page==='shop'){
  const initial=new URLSearchParams(location.search);
  $('search').value=(initial.get('q')||'').slice(0,$('search').maxLength);
  try{const response=await fetch('/api/categories'),d=await response.json();if(!response.ok)throw Error('無法讀取商品分類');for(const b of d.categories.filter(c=>!c.parent)){const brand=node('option',b.name+'／全部');brand.value=b.id;brand.dataset.brand=b.id;brand.dataset.sourceLabel=b.name+'／全部';$('category').append(brand);for(const c of d.categories.filter(c=>c.parent===b.id)){const o=node('option',b.name+'／'+c.name);o.value=c.id;o.dataset.brand=b.id;o.dataset.sourceLabel=b.name+'／'+c.name;$('category').append(o);}}}catch(e){message(e.message);}
- $('category').value=initial.get('category')||'';
- // 從品牌進入時，下拉選單只保留該品牌的分類；未指定品牌時顯示全部。
+ // 三個品牌各自獨立選購：未指定品牌或舊的跨品牌分類，改到對應品牌，下拉選單只保留該品牌的分類。
+ const requested=initial.get('category')||'',options=[...$('category').options],has=value=>options.some(o=>o.value===value);
+ const start=has(requested)?requested:({ink:'wugong-ink',craft:'change'})[requested]||'wugong';
+ $('category').value=has(start)?start:'wugong';
  const activeBrand=$('category').selectedOptions[0]?.dataset.brand;
- if(activeBrand)for(const o of [...$('category').options])if(o.dataset.brand!==activeBrand)o.remove();
- function title(){const c=$('category');const label=c.selectedOptions[0]?.dataset.sourceLabel||({'':'全部商品',pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[c.value])||'品牌商城';document.querySelector('h1').textContent=c.value?label:'品牌商城';document.title=c.value?label+'｜WUGONG 吾鋼':shopTitle;}title();$('category').onchange=()=>{const u=new URL(location.href);if($('category').value)u.searchParams.set('category',$('category').value);else u.searchParams.delete('category');history.replaceState(null,'',u);title();};
+ let titled=has(requested);
+ for(const o of options)if(o.dataset.brand!==activeBrand)o.remove();
+ for(const a of document.querySelectorAll('#brand-tabs a'))if(new URL(a.href).searchParams.get('category')===activeBrand)a.setAttribute('aria-current','page');
+ function title(){const c=$('category');const label=titled&&c.selectedOptions[0]?.dataset.sourceLabel;document.querySelector('h1').textContent=label||'品牌商城';document.title=label?label+'｜WUGONG 吾鋼':shopTitle;}title();$('category').onchange=()=>{titled=true;const u=new URL(location.href);u.searchParams.set('category',$('category').value);history.replaceState(null,'',u);title();};
  function priceLine(p){const box=node('div');box.className='store-price';if(p.sale)box.append(saleEvent(p));const line=node('p');line.append(...priceNodes(p));box.append(line);return box;}
  function productCard(p){
   // Show the English saved with each product; keep the shared nib names already in the dictionary.
