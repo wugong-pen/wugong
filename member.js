@@ -8,6 +8,7 @@ const loginResult=params.get('login');
 if(loginResult){params.delete('login');history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash);}
 $('loginNext').value=next?'checkout':'';
 // Remember only the email address, explicitly opted in on this browser.
+const COOKIE_LOST='帳號密碼驗證成功，但瀏覽器未保留登入狀態。若使用 Facebook 或 LINE 內建瀏覽器，請點右上角選單，選擇以 Chrome 或 Safari 開啟後重新登入。';
 const loginForm=$('loginForm'),rememberLoginEmail=$('rememberLoginEmail');
 if(rememberLoginEmail){
   const loginEmail=loginForm.elements.email,key='wugong.member.rememberEmail';
@@ -49,7 +50,22 @@ function confirmPassword(d){if(d.password!==d.confirmPassword)throw new Error('�
 for(const select of document.querySelectorAll('select[name=country]'))countryOptions(select);
 for(const input of document.querySelectorAll('input[type=date]'))input.max=new Date().toISOString().slice(0,10);
 $('loginTab').addEventListener('click',()=>tab(false));$('registerTab').addEventListener('click',()=>tab(true));
-for(const [id,path]of [['registerForm','register']])submit($(id),async d=>{if(path==='register'){confirmPassword(d);d.newsletterConsent=d.newsletterConsent==='on';}const result=await api(`/api/member/${path}`,'POST',d);emailAvailable=result.emailAvailable;$(id).reset();if(next){location.assign('/checkout.html');return;}message(path==='register'?(result.verificationSent?'帳號已建立，驗證信已寄出。請查看收件匣與垃圾郵件。':'帳號已建立，歡迎加入 WUGONG。'):'登入成功');await showAccount(result.member);});
+// Confirms that the browser sends the login cookie back. If it does not (some Facebook and LINE in-app
+// browsers), signs in again with a session kept in this tab, so members can stay and shop where they are.
+async function keepLogin(credentials){
+  if((await api('/api/member')).member)return;
+  const {sessionToken}=await api('/api/member/login','POST',{email:credentials.email,password:credentials.password,cookieless:true});
+  if(window.wugongTabSession)window.wugongTabSession.set(sessionToken);
+  if(!(await api('/api/member')).member)throw new Error(COOKIE_LOST);
+}
+submit(loginForm,async d=>{
+  window.wugongTabSession?.clear();
+  const result=await api('/api/member/login','POST',{email:d.email,password:d.password});emailAvailable=result.emailAvailable;
+  await keepLogin(d);loginForm.elements.password.value='';
+  if(next){location.assign('/checkout.html');return;}
+  message('登入成功');await showAccount(result.member);
+});
+for(const [id,path]of [['registerForm','register']])submit($(id),async d=>{if(path==='register'){confirmPassword(d);d.newsletterConsent=d.newsletterConsent==='on';}window.wugongTabSession?.clear();const result=await api(`/api/member/${path}`,'POST',d);emailAvailable=result.emailAvailable;await keepLogin(d);$(id).reset();if(next){location.assign('/checkout.html');return;}message(path==='register'?(result.verificationSent?'帳號已建立，驗證信已寄出。請查看收件匣與垃圾郵件。':'帳號已建立，歡迎加入 WUGONG。'):'登入成功');await showAccount(result.member);});
 $('forgotPassword').addEventListener('click',()=>{tab(false);$('loginForm').hidden=true;$('forgotPasswordForm').hidden=false;$('sendReset').disabled=!emailAvailable;$('mailSetupNotice').hidden=emailAvailable;});
 $('backToLogin').addEventListener('click',()=>tab(false));
 submit($('forgotPasswordForm'),async d=>{const result=await api('/api/member/forgot-password','POST',d);message(result.message);});
@@ -133,9 +149,20 @@ async function loadOrders(reset=false){
   catch(e){message(e.message,true);}finally{button.disabled=false;$('refreshOrders').disabled=false;}
 }
 $('moreOrders').addEventListener('click',()=>loadOrders());$('refreshOrders').addEventListener('click',()=>loadOrders(true));
-async function initialize(){try{const result=await api('/api/member');emailAvailable=result.emailAvailable;message('');if(emailAction){$('auth').hidden=true;$('account').hidden=true;$('emailAction').hidden=false;$('verifyEmailForm').hidden=emailAction!=='verify';$('resetPasswordForm').hidden=emailAction!=='reset';return;}if(result.member){if(loginResult==='ok'&&next){location.replace('/checkout.html');return;}await showAccount(result.member);if(loginResult==='ok'&&member)message('登入成功');}else{showAuth();if(loginResult==='ok'){message('帳號密碼驗證成功，但瀏覽器未保留登入狀態。若使用 Facebook 或 LINE 內建瀏覽器，請點右上角選單，選擇以 Chrome 或 Safari 開啟後重新登入。',true);}else if(loginResult==='invalid')message('電子郵件或密碼不正確',true);else if(loginResult==='limited')message('登入嘗試過多，請稍候 15 分鐘再試',true);else if(loginResult==='error')message('目前無法登入，請稍後再試',true);}}catch(e){message('無法載入會員資料，請重新整理後再試。',true);}}
+async function initialize(){try{const result=await api('/api/member');emailAvailable=result.emailAvailable;message('');if(emailAction){$('auth').hidden=true;$('account').hidden=true;$('emailAction').hidden=false;$('verifyEmailForm').hidden=emailAction!=='verify';$('resetPasswordForm').hidden=emailAction!=='reset';return;}if(result.member){if(loginResult==='ok'&&next){location.replace('/checkout.html');return;}await showAccount(result.member);if(loginResult==='ok'&&member)message('登入成功');}else{showAuth();if(loginResult==='ok'){message(COOKIE_LOST,true);}else if(loginResult==='invalid')message('電子郵件或密碼不正確',true);else if(loginResult==='limited')message('登入嘗試過多，請稍候 15 分鐘再試',true);else if(loginResult==='error')message('目前無法登入，請稍後再試',true);}}catch(e){message('無法載入會員資料，請重新整理後再試。',true);}}
 window.addEventListener('pageshow',e=>{if(e.persisted)initialize();});
 initialize();
+// Support tool: open /member#cookie-check in the browser with the problem and send us the result.
+if(location.hash==='#cookie-check')void(async()=>{
+  const yes=v=>v?'OK':'FAIL',storage=name=>{try{window[name].setItem('wugong-check','1');const ok=window[name].getItem('wugong-check')==='1';window[name].removeItem('wugong-check');return ok;}catch{return false;}};
+  let result;
+  try{
+    await api('/api/member/cookie-check');const r=await api('/api/member/cookie-check');
+    document.cookie='wugong_js_check=1; path=/; max-age=60';
+    result=['navigator.cookieEnabled: '+yes(navigator.cookieEnabled),'Set-Cookie __Host-: '+yes(r.host),'Set-Cookie plain: '+yes(r.plain),'document.cookie: '+yes(document.cookie.includes('wugong_js_check=1')),'sessionStorage: '+yes(storage('sessionStorage')),'localStorage: '+yes(storage('localStorage')),r.origin,r.userAgent].join('\n');
+  }catch(e){result='FAIL: '+e.message;}
+  const box=document.createElement('pre');box.setAttribute('translate','no');box.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px';box.textContent=result;$('message').after(box);
+})();
 
 async function loadNewsletter(){
  $('saveNewsletter').disabled=true;

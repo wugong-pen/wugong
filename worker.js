@@ -80,13 +80,17 @@ async function rate(env,key,limit) {
   const row=await env.DB.prepare(`INSERT INTO member_rate_limits(key,attempts,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN expires_at<=? THEN 1 ELSE attempts+1 END, expires_at=CASE WHEN expires_at<=? THEN excluded.expires_at ELSE expires_at END RETURNING attempts`).bind(await digest(key),time+900,time,time).first();
   if(row.attempts>limit) fail(429,'嘗試次數過多，請於 15 分鐘後再試');
 }
+// Some in-app browsers (Facebook, LINE) do not return cookies. Only after that is confirmed does the
+// login page ask for a session it keeps in the tab and sends in this header; every other browser uses the cookie.
+const SESSION_HEADER='X-Wugong-Session',readCookie=(request,name)=>(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1);
+const sessionToken=request=>request.headers.get(SESSION_HEADER)||readCookie(request,COOKIE);
 async function session(request,env,required=true) {
-  const token=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length+1);
+  const token=sessionToken(request);
   const member=token&&/^[a-f0-9]{64}$/.test(token)?await env.DB.prepare('SELECT m.*,s.token_hash,s.expires_at AS session_expires_at,EXISTS(SELECT 1 FROM member_email_verified v WHERE v.member_id=m.id) AS email_verified FROM member_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.active=1').bind(await digest(token),now()).first():null;
   if(!member&&required) fail(401,'請先登入會員');return member;
 }
 async function memberActivity(request,env){
-  const token=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
+  const token=sessionToken(request);
   const key=token&&/^[a-f0-9]{64}$/.test(token)?await digest('member-idle:'+token):null;
   let m=await session(request,env,false);
   if(m&&request.method==='POST'){
@@ -118,7 +122,24 @@ function contextMenuGuard() {
 }
 
 function idleClient() {
-  const request=window.fetch.bind(window), path='/api/member/activity',ackKey='wugong-idle-ack',authKey='wugong-auth-change';
+  // Session for in-app browsers without cookies: kept in this tab only and sent to this site's own API only.
+  const nativeFetch=window.fetch.bind(window),tabKey='wugong-tab-session';
+  let tabSession=null;try{tabSession=sessionStorage.getItem(tabKey);}catch{}
+  function setTabSession(token){tabSession=token||null;try{if(token)sessionStorage.setItem(tabKey,token);else sessionStorage.removeItem(tabKey);}catch{}}
+  window.wugongTabSession={set:setTabSession,clear:()=>setTabSession(null)};
+  function request(input,options){
+    if(tabSession)try{
+      const url=new URL(typeof input==='string'?input:input.url||input,location.href);
+      if(url.origin===location.origin&&url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/api/admin')){
+        const headers=new Headers(options?.headers||(input instanceof Request?input.headers:undefined));headers.set('X-Wugong-Session',tabSession);
+        return nativeFetch(input,{...options,headers});
+      }
+    }catch{}
+    return nativeFetch(input,options);
+  }
+  // The server marks checkout pages requested without a session cookie.
+  if(document.querySelector('meta[name="wugong-login-required"]')&&!tabSession){location.replace('/member.html?next=checkout');return;}
+  const path='/api/member/activity',ackKey='wugong-idle-ack',authKey='wugong-auth-change';
   let expires=0,known=false,busy=false,pending=null,alarm=0,trail=0,grace=0,lastPing=0,warning=null,generation=0,authPending=0,expiredKey=null,ackMemory=null;
   const visible=()=>document.visibilityState==='visible';
   function stored(k){try{return localStorage.getItem(k);}catch{try{return sessionStorage.getItem(k);}catch{return null;}}}
@@ -164,7 +185,7 @@ function idleClient() {
         if(!r.ok)throw Error('session status');const data=await r.json();
         if(epoch!==generation||expiredKey!==key||!visible()||authPending)return;
         if(data.active||!data.expired||data.key!==key){dismiss();update(data);return;}
-        ackMemory=key;save(ackKey,key);dismiss();location.replace('/');
+        ackMemory=key;save(ackKey,key);setTabSession(null);dismiss();location.replace('/');
       }catch{if(epoch===generation&&expiredKey===key){dismiss();sync(false);}}
     },2000);
   }
@@ -175,21 +196,21 @@ function idleClient() {
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('storage',e=>{if(e.key===authKey||e.key===ackKey)resume();});
   window.fetch=function(input,options){
-    let auth=false,signOut=false;
-    try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);auth=url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)&&(options?.method||input?.method||'GET').toUpperCase()==='POST';signOut=auth&&url.pathname==='/api/member/logout';}catch{}
+    let auth=false,signOut=false,revoked=false;
+    try{const url=new URL(typeof input==='string'?input:input.url||input,location.href);auth=url.origin===location.origin&&/^\/api\/member\/(login|register|logout|password|reset-password)$/.test(url.pathname)&&(options?.method||input?.method||'GET').toUpperCase()==='POST';signOut=auth&&url.pathname==='/api/member/logout';revoked=auth&&/(logout|password)$/.test(url.pathname);}catch{}
     if(auth){authPending++;invalidate();}
     const result=request(input,options);
-    if(auth){result.then(r=>{if(r.ok){save(authKey,String(Date.now())+'-'+Math.random());if(signOut){notice(['已登出會員','您已安全登出會員帳號，將於 2 秒後返回首頁。'],['Signed out','You have been signed out securely. You will be returned to the homepage in 2 seconds.']);setTimeout(()=>location.replace('/'),2000);}}},()=>{}).finally(()=>{authPending--;invalidate();if(visible()&&!authPending)sync(false);});}
+    if(auth){result.then(r=>{if(r.ok){if(revoked)setTabSession(null);save(authKey,String(Date.now())+'-'+Math.random());if(signOut){notice(['已登出會員','您已安全登出會員帳號，將於 2 秒後返回首頁。'],['Signed out','You have been signed out securely. You will be returned to the homepage in 2 seconds.']);setTimeout(()=>location.replace('/'),2000);}}},()=>{}).finally(()=>{authPending--;invalidate();if(visible()&&!authPending)sync(false);});}
     return result;
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>sync(visible()),{once:true});else sync(visible());
 }
-async function issueSession(env,member,request,extra={}) {
+async function issueSession(env,member,request,extra={},cookieless=false) {
   const token=random(),previous=await session(request,env,false);
   const statements=[env.DB.prepare('INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES (?,?,?)').bind(await digest(token),member.id,now()+MEMBER_IDLE_TTL),env.DB.prepare('DELETE FROM member_sessions WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM member_rate_limits WHERE expires_at<=?').bind(now())];
   if(previous) statements.push(env.DB.prepare('DELETE FROM member_sessions WHERE token_hash=?').bind(previous.token_hash));
   await env.DB.batch(statements);
-  return json({success:true,member:publicMember(member),emailAvailable:mailAvailable(env,new URL(request.url)),...extra},200,{'Set-Cookie':cookie(token)});
+  return json({success:true,member:publicMember(member),emailAvailable:mailAvailable(env,new URL(request.url)),...extra,...(cookieless?{sessionToken:token}:{})},200,cookieless?{}:{'Set-Cookie':cookie(token)});
 }
 async function authenticateMember(request,env,data) {
     await rate(env,`login-ip:${request.headers.get('CF-Connecting-IP')||'local'}`,30);
@@ -198,7 +219,9 @@ async function authenticateMember(request,env,data) {
     await rate(env,`login-email:${address}`,10);
     const m=await env.DB.prepare('SELECT m.*,EXISTS(SELECT 1 FROM member_email_verified v WHERE v.member_id=m.id) AS email_verified FROM members m WHERE email=?').bind(address).first();
     const valid=await verifyPassword(data.password,m?.password_hash);
-    if(!valid||!m?.active) fail(401,'電子郵件或密碼不正確');return issueSession(env,m,request);
+    if(!valid||!m?.active) fail(401,'電子郵件或密碼不正確');
+    if(data.cookieless===true)console.log('Member login without cookies',(request.headers.get('User-Agent')||'').slice(0,300));
+    return issueSession(env,m,request,{},data.cookieless===true);
 
 }
 async function loginPage(request,env) {
@@ -438,6 +461,13 @@ async function api(request,env,url,ctx) {
   if(path==='/api/cvs/selection'&&method==='GET'){const m=await session(request,env);return json({success:true,store:await selectedStore(env,m,url.searchParams.get('token'))});}
   if(path==='/api/member/activity'&&['GET','POST','DELETE'].includes(method))return memberActivity(request,env);
   if(path==='/api/member'&&method==='GET') {const m=await session(request,env,false);return json({success:true,member:m?publicMember(m):null,emailAvailable:mailAvailable(env,url)});}
+  // Read-only check behind /member#cookie-check: sets two harmless cookies, then reports which came back.
+  if(path==='/api/member/cookie-check'&&method==='GET'){
+    const response=json({success:true,host:readCookie(request,'__Host-wugong_check')==='1',plain:readCookie(request,'wugong_check')==='1',any:!!request.headers.get('Cookie'),origin:url.origin,userAgent:request.headers.get('User-Agent')||''});
+    response.headers.append('Set-Cookie','__Host-wugong_check=1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600');
+    response.headers.append('Set-Cookie','wugong_check=1; Path=/; Max-Age=600');
+    return response;
+  }
   if(path==='/api/member/physical-card'&&method==='POST'){const m=await session(request,env);await rate(env,'card-claim:'+m.id,5);const number=normalizeCardNumber((await body(request)).cardNumber);if(!number)fail(400,'請填寫吾鋼會員卡編號');if(await readMemberCard(env,m.id))fail(409,'已有會員卡資料，請聯絡客服');try{await cardRegistrationStatement(env,m.id,number).run();}catch(e){if(String(e.message).includes('UNIQUE constraint failed'))fail(409,'已有會員卡資料，請聯絡客服');throw e;}return json({success:true,card:await readMemberCard(env,m.id)});}
   if(path==='/api/member/physical-card'&&method==='GET'){const m=await session(request,env);return json({success:true,card:await readMemberCard(env,m.id)});}
   if(path==='/api/checkout/coupons'&&method==='GET'){const m=await session(request,env);return json({success:true,coupons:await memberSelectableCoupons(env,m.id)});}
@@ -672,7 +702,12 @@ export default {
       else if((/^\/admin(?:\/|$)/i.test(url.pathname)||/^\/admin-(?!login(?:\.html)?\/?$)[^/.]+(?:\.html)?\/?$/i.test(url.pathname))&&!await adminSession(request,env,false))response=new Response(null,{status:303,headers:{Location:'/admin-login.html','Cache-Control':'no-store'}});
       else if(url.pathname==='/robots.txt')response=new Response(publicSearchSite(url)?publicRobots:'User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}});
       else if(url.pathname==='/sitemap.xml')response=publicSearchSite(url)?new Response(await publicSitemap(env),{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}}):new Response(null,{status:404});
-      else if(/^\/checkout(?:\.html)?\/?$/.test(url.pathname)&&!await session(request,env,false))response=new Response(null,{status:303,headers:{Location:'/member.html?next=checkout','Cache-Control':'no-store'}});
+      else if(/^\/checkout(?:\.html)?\/?$/.test(url.pathname)&&!await session(request,env,false)){
+        // A page load cannot carry the tab session, so the page itself sends signed-out visitors to login. Order data stays behind the API.
+        const headers=new Headers(request.headers);headers.delete('If-None-Match');headers.delete('If-Modified-Since');
+        response=await env.ASSETS.fetch(new Request(request,{headers}));
+        if(typeof HTMLRewriter!=='undefined'&&response.headers.get('Content-Type')?.includes('text/html'))response=new HTMLRewriter().on('head',{element(el){el.prepend('<meta name="wugong-login-required" content="1"><script src="/member-idle.js"></script>',{html:true});}}).transform(response);
+      }
       else{
         const moved=['GET','HEAD'].includes(request.method)&&oldShopRedirect(url);
         if(moved)return new Response(null,{status:301,headers:{Location:moved,'Cache-Control':'public, max-age=3600'}});

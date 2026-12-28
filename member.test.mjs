@@ -23,7 +23,8 @@ test('member lifecycle, owner-only orders, validation and session revocation',as
  };
  const registration={email:'member-a@example.test',password:'Abcd1234',name:'測試甲',birthday:'1990-03-01',country:'TW'};
  assert.equal((await call('/api/order','POST',{})).status,401);
- assert.equal((await call('/checkout.html')).status,303);
+ assert.equal((await call('/checkout.html')).status,200);
+ assert.equal((await call('/api/checkout/quote','POST',{items:[]})).status,401);
  assert.equal((await call('/api/member/register','POST',{...registration,birthday:'2025-02-30'})).status,400);
  assert.equal((await call('/api/member/register','POST',{...registration,country:'ZZ'})).status,400);
  for(const password of ['Abc1234','abcdefgh','12345678']) assert.equal((await call('/api/member/register','POST',{...registration,password})).status,400);
@@ -126,5 +127,29 @@ test('first-party member form login uses document redirect, secure cookie, valid
  assert.equal(bad.status,303);assert.equal(bad.headers.get('Location'),'/member?login=invalid');assert.equal(bad.headers.get('Set-Cookie'),null);
  const cross=await submit({email:'navigation@example.test',password:'Testpass1234'},{Origin:'https://evil.test','Sec-Fetch-Site':'cross-site'});
  assert.equal(cross.status,403);assert.equal(cross.headers.get('Set-Cookie'),null);
+ DB.sql.close();
+});
+
+test('browsers without cookies sign in, sign out and sign in again with a tab session',async()=>{
+ const DB=database(),env={DB,APP_ENV:'staging',ASSETS:{fetch:async()=>new Response('asset')}},origin='https://shop.test';
+ const call=async(path,method='GET',data,headers={})=>{const r=await worker.fetch(new Request(origin+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...headers},body:data&&JSON.stringify(data)}),env);return{status:r.status,cookie:r.headers.get('Set-Cookie'),data:await r.json()};};
+ const login={email:'inapp@example.test',password:'Testpass1234'};
+ assert.equal((await call('/api/member/register','POST',{...login,name:'In-app',birthday:'1990-01-01',country:'TW'})).status,200);
+ const normal=await call('/api/member/login','POST',login);
+ assert.match(normal.cookie,/^__Host-wugong_session=/);assert.equal(normal.data.sessionToken,undefined);
+ assert.equal((await call('/api/member/login','POST',{...login,password:'Wrongpass1234',cookieless:true})).status,401);
+ assert.equal((await call('/api/member/login','POST',{...login,cookieless:true},{Origin:'https://evil.test'})).status,403);
+ const first=await call('/api/member/login','POST',{...login,cookieless:true});
+ assert.equal(first.cookie,null);assert.match(first.data.sessionToken,/^[a-f0-9]{64}$/);
+ const header={'X-Wugong-Session':first.data.sessionToken};
+ assert.equal((await call('/api/member','GET',undefined,header)).data.member.email,login.email);
+ assert.equal((await call('/api/member/activity','POST',{},header)).data.active,true);
+ assert.equal((await call('/api/member/orders','GET',undefined,header)).status,200);
+ assert.equal((await call('/api/admin/session','GET',undefined,header)).status,403);
+ assert.equal((await call('/api/member/logout','POST',{},header)).status,200);
+ assert.equal((await call('/api/member','GET',undefined,header)).data.member,null);
+ const again=await call('/api/member/login','POST',{...login,cookieless:true});
+ assert.notEqual(again.data.sessionToken,first.data.sessionToken);
+ assert.equal((await call('/api/member','GET',undefined,{'X-Wugong-Session':again.data.sessionToken})).data.member.email,login.email);
  DB.sql.close();
 });
