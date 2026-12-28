@@ -599,7 +599,7 @@ async function api(request,env,url,ctx) {
 }
 const publicSearchSite=url=>url.origin==='https://wugong-pen.com';
 const privateSearchPath=url=>/^\/(?:admin(?:[-/.]|$)|api(?:\/|$)|member(?:[./]|$)|cart(?:[./]|$)|checkout(?:[./]|$)|payment-return(?:[./]|$)|logistics(?:\/|$)|cvs(?:\/|$)|newsletter(?:\/|$)|birthday-greetings(?:\/|$)|annual-greetings(?:\/|$)|wugong-linepay-qr\.png$)/i.test(url.pathname)||url.searchParams.has('homepage-preview');
-const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['admin','member','cart','checkout','payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
+const publicRobots=['User-agent: *','Allow: /','Allow: /member-idle.js',...['payment-return','api/admin','api/member','api/orders','api/order/','api/payments','api/checkout','logistics/','cvs/','newsletter/','birthday-greetings/','annual-greetings/','wugong-linepay-qr.png'].map(path=>'Disallow: /'+path),'Disallow: /*?*homepage-preview=','Sitemap: https://wugong-pen.com/sitemap.xml',''].join('\n');
 // Search metadata is optional: a lookup failure must never block the page itself.
 const siteRead=(env,path)=>{const url=new URL(path,SITE);return url.pathname.startsWith('/api/content')?publicContent(env,url):publicCommerce(new Request(url),env,url);};
 const squash=v=>String(v??'').trim().replace(/\s+/g,' ');
