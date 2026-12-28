@@ -21,8 +21,8 @@ test('official homepage is indexable and provides site metadata',async()=>{
 test('official robots and sitemap allow discovery of public pages only',async()=>{
  const robots=await (await request(official,'/robots.txt')).text();
  assert.match(robots,/Allow: \/\n/);
- assert.match(robots,/Disallow: \/admin/);
- assert.match(robots,/Disallow: \/member/);
+ // Private pages stay crawlable so Google can see their noindex header.
+ for(const path of ["admin","member","cart","checkout"])assert.doesNotMatch(robots,new RegExp("Disallow: /"+path+"$","m"));
  assert.match(robots,/Disallow: \/payment-return/);
  const response=await request(official,'/sitemap.xml');
  assert.equal(response.status,200);
