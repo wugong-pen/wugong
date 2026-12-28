@@ -65,7 +65,7 @@ export function productMeta(products,search,taiwan){
  const title=productTitle(p,isEnglish),description=productDescription(p,isEnglish),images=(p.images||[]).map(absolute).filter(Boolean);
  const meta=finish({title,description,type:'product',image:images[0]||absolute('/964161_0.jpg')},'/product',{sku:p.sku},english,search.get('lang'));
  const product={'@context':'https://schema.org','@type':'Product',name:isEnglish?plain(p.english.name):plain(p.name),description,sku:p.sku,...(images.length?{image:images}:{}),...(brand?{brand:{'@type':'Brand',name:brand}}:{}),offers:{'@type':'Offer',url:meta.canonical,priceCurrency:'TWD',price:p.price,itemCondition:'https://schema.org/NewCondition',availability:'https://schema.org/'+(p.available>0?'InStock':'OutOfStock'),hasMerchantReturnPolicy:returnPolicy,...(Number.isSafeInteger(taiwan?.fee)?{shippingDetails:shippingDetails(p.price,taiwan)}:{})}};
- const crumbs={'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[['WUGONG 吾鋼',SITE+'/'],[isEnglish?'Shop':'品牌作品',address('/shop',isEnglish?{lang:'en'}:{})],[product.name,meta.canonical]].map(([name,item],i)=>({'@type':'ListItem',position:i+1,name,item}))};
+ const crumbs={'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[['WUGONG 吾鋼',SITE+'/'],[isEnglish?'Shop':'品牌商城',address('/shop',isEnglish?{lang:'en'}:{})],[product.name,meta.canonical]].map(([name,item],i)=>({'@type':'ListItem',position:i+1,name,item}))};
  meta.jsonLd=[product,crumbs];return meta;
 }
 export function articleMeta(entry,search){

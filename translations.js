@@ -38,7 +38,7 @@ export const translations = {
   "選單": "Menu",
   "首頁": "Home",
   "作品系列": "Collections",
-  "品牌作品": "Brand Collections",
+  "品牌商城": "Brand Store",
   "品牌紀事": "Journal",
   "品牌與職人": "Brands & Artisans",
   "職人故事": "Artisan Stories",
@@ -82,7 +82,7 @@ export const translations = {
   "品牌合作": "Brand Collaborations",
   "合計": "Total",
   "前往結帳": "Proceed to checkout",
-  "品牌作品｜WUGONG 吾鋼": "Brand Collections | WUGONG",
+  "品牌商城｜WUGONG 吾鋼": "Brand Store | WUGONG",
   "WUGONG 吾鋼": "WUGONG",
   "會員中心": "My Account",
   "全部商品": "All Products",
@@ -253,7 +253,7 @@ export const translations = {
   "返回購買紀錄": "Back to order history",
   "品牌紀事｜WUGONG 吾鋼": "Journal | WUGONG",
   "返回首頁": "Back to home",
-  "← 返回品牌作品": "← Back to Brand Collections",
+  "← 返回品牌商城": "← Back to Brand Store",
   "← 返回品牌紀事": "← Back to journal",
   "更多品牌紀事": "More from the journal"
 };
@@ -262,7 +262,7 @@ export const dynamicTranslations = {
   "無法讀取商品": "Unable to load products",
   "無法讀取商品分類": "Unable to load product categories",
   "／全部": " / All",
-  "品牌作品": "Brand Collections",
+  "品牌商城": "Brand Store",
   "正在讀取商品…": "Loading products…",
   "可訂購": "Available",
   "暫時售完": "Sold out",
@@ -601,7 +601,7 @@ Object.assign(extraTranslations,{
 Object.assign(extraTranslations,{'不知道怎麼選？查看筆尖與規格指南 →':'Need help choosing? View the Nib & Specification Guide →','筆尖與規格選購指南 →':'Nib & Specification Guide →'});
 
 Object.assign(extraTranslations,{
-'客製化需求':'Bespoke commissions','打造專屬於你的書寫工具':'Create a writing instrument uniquely yours','企業訂製':'Corporate gifts & custom orders','禮品筆、筆記本與文具訂製':'Custom gift pens, notebooks and stationery','了解訂製與聯絡我們 →':'Explore custom orders & contact us →','返回品牌作品':'Back to brand collections','客製化詢問｜WUGONG 吾鋼':'Custom inquiries | WUGONG','為品牌打造具有紀念意義的專屬禮品':'Meaningful gifts tailored to your brand','從選材、筆身設計、筆尖到具有紀念意義的細節，歡迎與我們分享你的想法，一起討論專屬作品的可能性。':'From materials and pen design to nibs and meaningful details, share your ideas with us to explore possibilities for a bespoke creation.','歡迎洽詢企業贈禮、禮品筆、筆記本及其他文具訂購。可討論企業標誌、專屬刻字、包裝、數量與預算，依需求確認適合的訂製方案。':'Ask us about corporate gifts, gift pens, notebooks and stationery. Discuss logos, personalised engraving, packaging, quantities and budgets.','聯絡我們':'Contact us','歡迎透過 LINE 或 Email 洽詢，也可以直接使用網站表單，無須加入會員。':'Contact us by LINE or email, or use the form without signing in.','我們將依需求確認製作方式、報價與交期。':'We will discuss production options, a quotation and delivery timing.','填寫詢問表單':'Send an inquiry','公司名稱（選填）':'Company (optional)','國家／地區（選填）':'Country / region (optional)','預計數量（選填）':'Estimated quantity (optional)','需求說明':'Tell us what you need','請描述想要的筆款、材質、刻字或其他需求。':'Describe your preferred pen, materials, engraving or other requirements.','請描述禮品類型、數量、刻字或企業標誌、預算及希望交貨日期。':'Describe the gifts, quantity, engraving or logo, budget and preferred delivery date.','我同意提供以上資料以便品牌回覆此次詢問，並已閱讀':'I agree to provide this information for a response and have read the ','隱私權說明':'privacy notice','送出詢問':'Send inquiry','正在送出詢問…':'Sending your inquiry…','已收到您的詢問，我們將透過您提供的 Email 回覆。':'We received your inquiry and will reply using your email address.','詢問已送出':'Inquiry received','暫時無法送出，請稍後再試，或使用 LINE／Email 聯絡我們。':'Unable to send right now. Please try again or contact us via LINE or email.'
+'客製化需求':'Bespoke commissions','打造專屬於你的書寫工具':'Create a writing instrument uniquely yours','企業訂製':'Corporate gifts & custom orders','禮品筆、筆記本與文具訂製':'Custom gift pens, notebooks and stationery','了解訂製與聯絡我們 →':'Explore custom orders & contact us →','返回品牌商城':'Back to Brand Store','客製化詢問｜WUGONG 吾鋼':'Custom inquiries | WUGONG','為品牌打造具有紀念意義的專屬禮品':'Meaningful gifts tailored to your brand','從選材、筆身設計、筆尖到具有紀念意義的細節，歡迎與我們分享你的想法，一起討論專屬作品的可能性。':'From materials and pen design to nibs and meaningful details, share your ideas with us to explore possibilities for a bespoke creation.','歡迎洽詢企業贈禮、禮品筆、筆記本及其他文具訂購。可討論企業標誌、專屬刻字、包裝、數量與預算，依需求確認適合的訂製方案。':'Ask us about corporate gifts, gift pens, notebooks and stationery. Discuss logos, personalised engraving, packaging, quantities and budgets.','聯絡我們':'Contact us','歡迎透過 LINE 或 Email 洽詢，也可以直接使用網站表單，無須加入會員。':'Contact us by LINE or email, or use the form without signing in.','我們將依需求確認製作方式、報價與交期。':'We will discuss production options, a quotation and delivery timing.','填寫詢問表單':'Send an inquiry','公司名稱（選填）':'Company (optional)','國家／地區（選填）':'Country / region (optional)','預計數量（選填）':'Estimated quantity (optional)','需求說明':'Tell us what you need','請描述想要的筆款、材質、刻字或其他需求。':'Describe your preferred pen, materials, engraving or other requirements.','請描述禮品類型、數量、刻字或企業標誌、預算及希望交貨日期。':'Describe the gifts, quantity, engraving or logo, budget and preferred delivery date.','我同意提供以上資料以便品牌回覆此次詢問，並已閱讀':'I agree to provide this information for a response and have read the ','隱私權說明':'privacy notice','送出詢問':'Send inquiry','正在送出詢問…':'Sending your inquiry…','已收到您的詢問，我們將透過您提供的 Email 回覆。':'We received your inquiry and will reply using your email address.','詢問已送出':'Inquiry received','暫時無法送出，請稍後再試，或使用 LINE／Email 聯絡我們。':'Unable to send right now. Please try again or contact us via LINE or email.'
 });
 
 Object.assign(extraTranslations,{'吾鋼實體會員卡編號（選填）':'WUGONG physical membership card number (optional)','若已持有wugong會員卡請填寫卡號，可享優惠活動，若沒有會員卡可留空。':'If you already have a WUGONG membership card, enter your card number to enjoy special offers. Leave blank if you do not have a card.','吾鋼實體會員卡':'WUGONG membership card','補登舊版實體會員卡編號':'Register an existing physical card','送出卡號供核對':'Submit card for verification','正在查詢會員卡…':'Checking membership card…','目前尚未持有吾鋼會員卡':'No WUGONG membership card yet','吾鋼會員卡折扣':'WUGONG card discount','本筆符合吾鋼會員卡資格，卡片將隨商品寄出（本筆不適用會員卡折扣）。':'This order qualifies for a WUGONG membership card, which will be shipped with the goods. The card discount does not apply to this order.','系統已選擇折抵更多的優惠券，不另套用會員卡折扣。':'The coupon provides a greater discount and has been selected instead of the card discount.','系統已選擇會員卡優惠，未使用金額折價券。':'The card discount was selected; the monetary coupon was not redeemed.','會員卡編號已送出，待管理員核對。':'Card number submitted for verification.','wugong會員卡享wugong鋼筆95折；wugong墨水與藏娥全品項9折。單筆wugong與藏娥商品折扣後滿 NT$6,000（不含運費）獲得會員卡':'WUGONG card members enjoy 5% off WUGONG fountain pens, and 10% off WUGONG ink and all Chang’e products. Earn a card on a single order of WUGONG and Chang’e products of NT$6,000 after discounts, excluding shipping.'});

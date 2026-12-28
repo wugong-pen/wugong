@@ -22,7 +22,7 @@ if(document.body.dataset.page==='shop'){
  // 從品牌進入時，下拉選單只保留該品牌的分類；未指定品牌時顯示全部。
  const activeBrand=$('category').selectedOptions[0]?.dataset.brand;
  if(activeBrand)for(const o of [...$('category').options])if(o.dataset.brand!==activeBrand)o.remove();
- function title(){const c=$('category');const label=c.selectedOptions[0]?.dataset.sourceLabel||({'':'全部商品',pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[c.value])||'品牌作品';document.querySelector('h1').textContent=c.value?label:'品牌作品';document.title=c.value?label+'｜WUGONG 吾鋼':shopTitle;}title();$('category').onchange=()=>{const u=new URL(location.href);if($('category').value)u.searchParams.set('category',$('category').value);else u.searchParams.delete('category');history.replaceState(null,'',u);title();};
+ function title(){const c=$('category');const label=c.selectedOptions[0]?.dataset.sourceLabel||({'':'全部商品',pen:'手工鋼筆',ink:'手工墨水',craft:'工藝收藏'}[c.value])||'品牌商城';document.querySelector('h1').textContent=c.value?label:'品牌商城';document.title=c.value?label+'｜WUGONG 吾鋼':shopTitle;}title();$('category').onchange=()=>{const u=new URL(location.href);if($('category').value)u.searchParams.set('category',$('category').value);else u.searchParams.delete('category');history.replaceState(null,'',u);title();};
  function priceLine(p){const box=node('div');box.className='store-price';if(p.sale)box.append(saleEvent(p));const line=node('p');line.append(...priceNodes(p));box.append(line);return box;}
  function productCard(p){
   // Show the English saved with each product; keep the shared nib names already in the dictionary.
