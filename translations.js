@@ -1,5 +1,6 @@
 // Reviewed storefront copy. Exact matches only; never modify submitted values.
 export const translations = {
+  "WUGONG 吾鋼｜台灣客製化手工鋼筆・職人工藝官方網站": "WUGONG | Custom Handmade Fountain Pens & Artisan Craft from Taiwan – Official Website",
   "了解更多 →": "Learn more →",
   "上一張照片": "Previous photo",
   "下一張照片": "Next photo",
