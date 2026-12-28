@@ -20,8 +20,8 @@ export async function init({api,node,message}){
   submit(f,()=>api('/api/admin/family','POST',{family:p.family,version:p.version,expected:p.available,delta:Number(delta.value),reason:reason.value,threshold:Number(threshold.value),video:video.value,confirm:true}));
  }
  function nib(p={name:'',active:1}){const f=form(p.name?'編輯尖型：'+p.name:'新增尖型'),name=field(f,'尖型名稱',p.name);name.required=true;name.maxLength=100;const known=translateText(p.name),english=field(f,'英文名稱（英文版網站顯示，選填）',p.english||(known!==p.name?known:'')||p.product_english||'');english.maxLength=100;const active=select(f,'是否供商品選用',String(p.active),[['1','啟用'],['0','停用']]);
-  if(p.name)f.append(node('p',(p.used?'目前有 '+p.used+' 項商品規格使用此尖型。':'目前沒有商品使用此尖型。')+'更改名稱後，所有使用此尖型的商品會一起更新；已成立的訂單保留原名稱。改名時請一併確認英文名稱。'));f.append(node('p','停用後不供新訂單選擇，舊訂單規格保留。'));
-  submit(f,async()=>{const d=await api('/api/admin/nibs','POST',{previous:p.name,name:name.value,english:english.value,active:Number(active.value)});return d.renamed?'尖型名稱已更新，'+d.products+' 項商品規格已一起更改。':'';});}
+  if(p.name)f.append(node('p',(p.used?'目前有 '+p.used+' 項商品規格使用此尖型。':'目前沒有商品使用此尖型。')+'更改名稱後，所有使用此尖型的商品與同名的選購指南標題會一起更新；已成立的訂單保留原名稱。改名時請一併確認英文名稱。'));f.append(node('p','停用後不供新訂單選擇，舊訂單規格保留。'));
+  submit(f,async()=>{const d=await api('/api/admin/nibs','POST',{previous:p.name,name:name.value,english:english.value,active:Number(active.value)});return d.renamed?'尖型名稱已更新，'+d.products+' 項商品規格'+(d.guides?'與 '+d.guides+' 篇選購指南標題':'')+'已一起更改。':'';});}
  const localDate=v=>{const d=new Date(v);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
  async function coupon(p={code:'',kind:'fixed',amount:100,minimum:1000,maximum:100,scope:'all',target:'',starts:new Date().toISOString(),ends:new Date(Date.now()+30*86400000).toISOString(),quota:100,active:0,version:0}){
   const f=form('優惠券設定'),code=field(f,'折扣碼',p.code);code.required=true;code.readOnly=!!p.version;

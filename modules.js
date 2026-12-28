@@ -11,6 +11,18 @@ const audit=(env,m,action,target,before,after)=>env.DB.prepare('INSERT INTO comm
 export function youtube(value){return value?youtubeId(value):'';}
 // Several brands are stored as category scope with target "brands:a,b"; category codes never contain a colon.
 const brandPrefix='brands:';
+// Guides titled with a nib name follow it; a note in brackets, such as another name for the nib, stays.
+async function nibGuideUpdates(env,previous,name,english){
+ let rows=[];try{rows=(await env.DB.prepare('SELECT id,data,version FROM nib_guides').all()).results;}catch(e){if(!String(e.message).includes('no such table: nib_guides'))throw e;}
+ const updates=[];
+ for(const row of rows){
+  const data=JSON.parse(row.data),title=data.zh.name,exact=title===previous;if(!exact&&!['（','('].some(b=>title.startsWith(previous+b)))continue;
+  const note=title.slice(previous.length),next=name+note;
+  const zh=exact||name===previous?name+note:note.slice(1,-1)===name||next.length>100?name:next,en=english&&(exact||!data.en.name)?english:data.en.name;
+  if(zh!==title||en!==data.en.name)updates.push({id:row.id,version:row.version,data:JSON.stringify({...data,zh:{...data.zh,name:zh},en:{...data.en,name:en}})});
+ }
+ return updates;
+}
 const couponBrands=c=>c.scope==='category'&&c.target.startsWith(brandPrefix)?c.target.slice(brandPrefix.length).split(','):null;
 const brandRows=async env=>(await env.DB.prepare('SELECT id,name FROM categories WHERE parent IS NULL ORDER BY CASE id WHEN \'wugong\' THEN 0 WHEN \'change\' THEN 1 WHEN \'mellowisle\' THEN 2 ELSE 3 END,id').all()).results;
 // Limited-time offer items take no coupon or membership-card discount; the first-purchase offers are separate.
@@ -115,7 +127,9 @@ export async function manageModules(request,env,url,m,body){
    ss.push(env.DB.prepare('DELETE FROM nib_renames WHERE former=?').bind(name));
    if(english)ss.push(env.DB.prepare('INSERT INTO nib_english(name,english) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET english=excluded.english').bind(name,english),env.DB.prepare('UPDATE product_english SET variant=? WHERE sku IN ('+pens+')').bind(english,name));
    else if(english==='')ss.push(env.DB.prepare('DELETE FROM nib_english WHERE name=?').bind(name));
-   ss.push(audit(env,m,renamed?'nib.rename':'nib.update',name,renamed?{name:previous}:null,{active,...(english===null?{}:{english}),...(renamed?{products:used}:{})}));await env.DB.batch(ss);return{renamed,products:renamed?used:0};
+   const guides=previous?await nibGuideUpdates(env,previous,name,english):[];
+   for(const g of guides)ss.push(env.DB.prepare('UPDATE nib_guides SET data=?,version=version+1,updated_at=? WHERE id=? AND version=?').bind(g.data,new Date().toISOString(),g.id,g.version),check(env));
+   ss.push(audit(env,m,renamed?'nib.rename':'nib.update',name,renamed?{name:previous}:null,{active,...(english===null?{}:{english}),...(renamed?{products:used}:{}),...(guides.length?{guides:guides.map(g=>g.id)}:{})}));await env.DB.batch(ss);return{renamed,products:renamed?used:0,guides:guides.length};
   }
  }
  if(path==='/api/admin/families'&&method==='GET')return{families:(await env.DB.prepare('SELECT f.*,i.available,i.sold,(SELECT name FROM products WHERE family=f.family LIMIT 1) AS name,(SELECT sum(available) FROM inventory WHERE sku IN(SELECT sku FROM products WHERE family=f.family)) AS legacy_available FROM product_families f JOIN inventory i ON i.sku=f.stock_sku ORDER BY f.family').all()).results};

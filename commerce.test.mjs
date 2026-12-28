@@ -804,3 +804,14 @@ test('renaming a nib updates every product, English name and saved cart together
  sql.exec("CREATE TRIGGER fail_nib_audit BEFORE INSERT ON commerce_audit WHEN NEW.action='nib.rename' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;");
  assert.equal((await rename({previous:'單尖',name:'失敗尖',active:1})).status,500);assert.equal(sql.prepare("SELECT count(*) n FROM products WHERE variant='單尖'").get().n,used);sql.close();
 });
+test('nib guide titles follow a renamed nib and keep bracketed notes and custom English',async()=>{
+ const {sql,call}=setup(),{blankGuide}=await import('./nib-guide-model.js'),ids={};
+ for(const [zh,en] of [['單尖',''],['單尖（基本款）','Custom title'],['單尖比較','']]){const g=blankGuide();g.zh.name=zh;g.en.name=en;g.zh.features='說明';g.status='published';ids[zh]=(await call('/api/admin/nib-guides','POST',g)).data.entry;}
+ const title=id=>{const r=sql.prepare('SELECT data,version FROM nib_guides WHERE id=?').get(id),d=JSON.parse(r.data);return [d.zh.name,d.en.name,r.version,d.zh.features];};
+ const save=d=>call('/api/admin/nibs','POST',{active:1,...d}),r=await save({previous:'單尖',name:'經典尖',english:'Classic nib'});assert.equal(r.status,200);assert.equal(r.data.guides,2);
+ assert.deepEqual(title(ids['單尖'].id),['經典尖','Classic nib',2,'說明']);assert.deepEqual(title(ids['單尖（基本款）'].id),['經典尖（基本款）','Custom title',2,'說明']);assert.deepEqual(title(ids['單尖比較'].id),['單尖比較','',1,'說明']);
+ assert.equal((await call('/api/admin/nib-guides','POST',ids['單尖'])).status,409);
+ assert.equal((await save({previous:'經典尖',name:'經典尖',english:'Classic nib'})).data.guides,0);
+ assert.equal((await save({previous:'經典尖',name:'基本款',english:'Basic nib'})).status,200);assert.equal(title(ids['單尖（基本款）'].id)[0],'基本款');
+ assert.ok((await call('/api/nib-guides','GET',undefined,'')).data.entries.some(e=>e.zh.name==='基本款'&&e.en.name==='Basic nib'));sql.close();
+});
