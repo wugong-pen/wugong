@@ -62,3 +62,20 @@ button, input, select, textarea { max-width: 100%; }
 .sale-event span { margin-top: 2px; color: #d8cfc2; font-size: 0.85em; }
 .store-price p { margin: 8px 0; }
 .sale-event + p, .sale-event + #product-price { margin-top: 8px; }
+
+/* Member name in the header, shown in place of the brand name after sign-in. */
+header.has-member .brand { flex-shrink: 0; margin-right: 0; }
+header.has-member .brand-name { display: none; }
+header .member-menu { position: relative; min-width: 0; margin-right: auto; }
+header .member-menu[hidden], header .member-menu-panel[hidden] { display: none; }
+header .member-menu-name { display: flex; align-items: center; gap: 7px; width: auto; max-width: 13em; min-height: 44px; margin: 0; padding: 0 2px; border: 0; border-radius: 0; background: none; color: #d7b36a; font: 600 19px/1.4 "Noto Sans TC", Arial, sans-serif; letter-spacing: 1px; cursor: pointer; }
+header .member-menu-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header .member-menu-name::after { content: ""; flex: none; width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+header .member-menu-name[aria-expanded="true"]::after { margin-top: 4px; transform: rotate(225deg); }
+header .member-menu-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; min-width: 168px; padding: 6px 0; border: 1px solid #a58b5a; border-radius: 6px; background: #191917; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+header .member-menu-panel a, header .member-menu-panel button { display: flex; align-items: center; width: 100%; min-height: 48px; margin: 0; padding: 0 18px; border: 0; border-radius: 0; background: none; color: #eee; font: 400 18px/1.4 "Noto Sans TC", Arial, sans-serif; letter-spacing: 0; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+header .member-menu-panel button { border-top: 1px solid rgba(255,255,255,.12); }
+header .member-menu-panel a:hover, header .member-menu-panel button:hover { background: rgba(215,179,106,.14); color: #d7b36a; }
+header .member-menu :focus-visible { outline: 2px solid #d7b36a; outline-offset: -2px; }
+@media (max-width: 1100px) { header .member-menu { order: 0; } header .member-menu-name { max-width: 9em; } }
+@media (max-width: 480px) { header .member-menu-name { max-width: 24vw; font-size: 17px; letter-spacing: 0; } }
