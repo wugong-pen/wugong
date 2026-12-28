@@ -19,7 +19,6 @@ export const translations = {
   "葉曄x夜夜寫字": "Oh Yayeh (葉曄x夜夜寫字)",
   "愚魚《字有》": "A Silly Fish (愚魚《字有》)",
   "商店：吾鋼企業社｜負責人：陳冠維｜統一編號：70740372": "Operator: 吾鋼企業社 | Representative: 陳冠維 | Business registration number: 70740372",
-  "營業地址：高雄市鳳山區南正二路64巷11號": "Business address: No. 11, Lane 64, Nanzheng 2nd Road, Fengshan District, Kaohsiung City, Taiwan",
   "客服採 Email／LINE，服務時段 星期一至星期五 08:30–17:30（台灣時間）。": "Customer service: Email / LINE, Monday–Friday 08:30–17:30 Taiwan time (UTC+8).",
   "隱私權與商店資訊 / Privacy &amp; store information": "Privacy & store information",
   "隱私權與商店資訊 / Privacy & store information": "Privacy & store information",
