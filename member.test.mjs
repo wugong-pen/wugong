@@ -153,3 +153,13 @@ test('browsers without cookies sign in, sign out and sign in again with a tab se
  assert.equal((await call('/api/member','GET',undefined,{'X-Wugong-Session':again.data.sessionToken})).data.member.email,login.email);
  DB.sql.close();
 });
+
+test('plain http requests move to https before any page or login runs',async()=>{
+ const env={ASSETS:{fetch:async()=>new Response('asset')}},get=(url,init)=>worker.fetch(new Request(url,init),env);
+ for(const path of ['/','/member?next=checkout&fbclid=a%20b','/checkout','/index.php?route=product/product&product_id=34']){
+  const r=await get('http://shop.test'+path);assert.equal(r.status,301);assert.equal(r.headers.get('Location'),new URL('https://shop.test'+path).href);assert.equal(r.headers.get('Set-Cookie'),null);
+ }
+ const post=await get('http://shop.test/api/member/login',{method:'POST',body:'{}'});assert.equal(post.status,308);
+ const page=await get('https://shop.test/privacy.html');assert.equal(page.status,200);assert.match(page.headers.get('Strict-Transport-Security'),/^max-age=\d+$/);
+ assert.equal((await get('http://localhost:8787/privacy.html')).status,200);
+});

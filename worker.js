@@ -688,6 +688,12 @@ export default {
   async scheduled(event,env){await retireHomepageCollections(env).catch(e=>console.error("Collection retirement deferred",e.message));await queueNewYearGreetings(env);await queueBirthdayGreetings(env).catch(e=>console.error('Birthday coupons deferred',e.message));await prepareNewsletterDeliveries(env);await drainNotifications(env);if(env.APP_ENV==='staging'||liveEnabled(env)){await expireReservations(env);await reconcilePayments(env);await reconcileEcpay(env);}},
   async fetch(request,env,ctx) {
     const url=new URL(request.url);
+    // Links opened in the Facebook or LINE browser can arrive on plain http, where login cookies are refused
+    // and checkout cannot run. Chrome upgrades such links by itself; in-app browsers do not.
+    if(url.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname)){
+      url.protocol='https:';
+      return new Response(null,{status:['GET','HEAD'].includes(request.method)?301:308,headers:{Location:url.href,'Cache-Control':'public, max-age=3600'}});
+    }
     try{
       let response;
       if(url.pathname==='/logistics/notify')response=await logisticsNotify(request,env);
@@ -739,6 +745,7 @@ export default {
         if(env.APP_ENV==='staging'&&!liveEnabled(env)&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin'))response=new HTMLRewriter().on('body',{element(el){el.prepend('<aside role="note" style="background:#fff1c2;color:#342300;padding:12px 16px;text-align:center;font:600 16px/1.5 sans-serif">網站建置中｜尚未開放正式收款，請勿匯款。</aside>',{html:true});}}).transform(response);
       }
       const result=new Response(response.body,response);
+      if(url.protocol==='https:')result.headers.set('Strict-Transport-Security','max-age=2592000');
       result.headers.set('X-Content-Type-Options','nosniff');result.headers.set('Referrer-Policy','same-origin');result.headers.set('X-Frame-Options','DENY');
       if(/^\/(?:admin|api\/admin)/i.test(url.pathname)||['/api/orders','/api/order/status'].includes(url.pathname)) {
         result.headers.set('Cache-Control','no-store');result.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');
