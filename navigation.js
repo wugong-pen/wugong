@@ -29,23 +29,23 @@ if(document.getElementById('site-header')){
   for(const type of ['storage','cartchange','pageshow'])window.addEventListener(type,showCartCount);
 }
 
-// Signed-in members see their own name in place of the brand name; it opens the member centre and sign-out.
+// The member area sits beside the logo, apart from the shop menu: a sign-in link for visitors, and for
+// signed-in members their own name, which opens the member centre and sign-out.
 (()=>{
-  const brand=document.querySelector('header .brand');if(!brand)return;
-  const header=brand.closest('header'),memberLink=siteNav.querySelector('a[href="/member.html"]'),key='wugong-member-name';
+  const entry=document.querySelector('header .member-entry');if(!entry)return;
+  const key='wugong-member-name';
   const wrap=document.createElement('div'),toggle=document.createElement('button'),label=document.createElement('span'),panel=document.createElement('div'),account=document.createElement('a'),signOut=document.createElement('button');
   wrap.className='member-menu';wrap.hidden=true;
   toggle.type='button';toggle.className='member-menu-name';toggle.setAttribute('translate','no');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','member-menu-panel');toggle.append(label);
   panel.id='member-menu-panel';panel.className='member-menu-panel';panel.hidden=true;
   account.href='/member.html';account.textContent='會員中心';signOut.type='button';signOut.textContent='登出';
-  panel.append(account,signOut);wrap.append(toggle,panel);brand.after(wrap);
+  panel.append(account,signOut);wrap.append(toggle,panel);entry.after(wrap);
   const open=value=>{panel.hidden=!value;toggle.setAttribute('aria-expanded',String(value));if(value)closeMenu();};
   // The name is kept for this tab only, so it does not flicker from page to page.
   const remember=name=>{try{if(name)sessionStorage.setItem(key,name);else sessionStorage.removeItem(key);}catch{}};
   function show(name){
     name=(name||'').trim();remember(name);if(!name)open(false);
-    label.textContent=toggle.title=name;wrap.hidden=!name;header.classList.toggle('has-member',!!name);
-    if(memberLink)memberLink.textContent=name?'會員中心':'會員登入';
+    label.textContent=toggle.title=name;wrap.hidden=!name;entry.hidden=!!name;
   }
   let latest=0;
   async function refresh(){
