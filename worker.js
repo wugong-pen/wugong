@@ -687,6 +687,8 @@ export default {
         // Page metadata changes without the asset changing, so skip conditional requests here.
         if(seo){const headers=new Headers(request.headers);headers.delete('If-None-Match');headers.delete('If-Modified-Since');response=await env.ASSETS.fetch(new Request(request,{headers}));}
         else response=await env.ASSETS.fetch(request);
+        // A page that does not exist sends visitors home; missing files and private or service paths keep their 404.
+        if(response.status===404&&['GET','HEAD'].includes(request.method)&&(request.headers.get('Accept')||'').includes('text/html')&&!privateSearchPath(url)&&!/\.(?!html?$)[a-z0-9]+$/i.test(url.pathname))return new Response(null,{status:302,headers:{Location:url.searchParams.get('lang')==='en'?'/?lang=en':'/','Cache-Control':'no-store'}});
         if(seo&&typeof HTMLRewriter!=='undefined'&&response.ok&&response.headers.get('Content-Type')?.includes('text/html')){
           const meta=await pageMeta(env,url);
           if(meta){
