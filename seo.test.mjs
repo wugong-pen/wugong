@@ -56,3 +56,10 @@ test('missing pages send visitors home but missing files and services stay 404',
  assert.equal((await visit('/no-such-page',{headers:{Accept:'application/json'}})).status,404);
  assert.equal((await visit('/no-such-page',{method:'POST',headers:{Accept:'text/html'}})).status,404);
 });
+test('product data for search states current Taiwan shipping, delivery time and returns',async()=>{
+ const {productMeta}=await import('./seo.js'),item=price=>[{sku:'a',name:'Pen',description:'Text',price,available:1,images:[]}],offer=(price,region)=>productMeta(item(price),new URLSearchParams(),region).jsonLd[0].offers,region={country:'TW',fee:60,freeOver:3000};
+ assert.equal(offer(2999,region).shippingDetails.shippingRate.value,60);assert.equal(offer(3000,region).shippingDetails.shippingRate.value,0);assert.equal(offer(500,{...region,fee:80}).shippingDetails.shippingRate.value,80);
+ assert.deepEqual([offer(500,region).shippingDetails.deliveryTime.handlingTime.maxValue,offer(500,region).shippingDetails.deliveryTime.transitTime.maxValue],[3,3]);
+ assert.equal(offer(500).shippingDetails,undefined);assert.equal(offer(500,{country:'TW',fee:null}).shippingDetails,undefined);
+ const policy=offer(500).hasMerchantReturnPolicy;assert.equal(policy.merchantReturnDays,7);assert.match(policy.returnFees,/FreeReturn$/);assert.equal(policy.applicableCountry,'TW');
+});

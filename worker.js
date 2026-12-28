@@ -633,7 +633,8 @@ async function pageMeta(env,url){
       const key=search.get('sku')?'sku':'family',value=search.get(key);if(!value)return {noindex:true};
       let {products}=await siteRead(env,'/api/catalog?'+new URLSearchParams({[key]:value}));
       if(key==='sku'&&products.length)({products}=await siteRead(env,'/api/catalog?'+new URLSearchParams({family:products[0].family})));
-      return productMeta(products.map(withEnglish),search);
+      const taiwan=(await shippingRegions(env).catch(()=>[])).find(r=>r.country==='TW');
+      return productMeta(products.map(withEnglish),search,taiwan);
     }
     if(path==='/article')return articleMeta((await siteRead(env,'/api/content-entry?'+new URLSearchParams({id:search.get('id')||''}))).entry,search);
     let label='';const category=path==='/shop'?search.get('category'):'';

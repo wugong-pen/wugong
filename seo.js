@@ -54,12 +54,17 @@ export function staticMeta(path,search,categoryLabel=''){
 }
 // The first SKU represents the whole family, matching the listing on the shop page.
 export const representative=products=>[...products].sort((a,b)=>a.sku<b.sku?-1:a.sku>b.sku?1:0)[0];
-export function productMeta(products,search){
+// Owner-confirmed terms for ready-made products: dispatch in 1-3 days, delivery in 1-3 more, 7-day returns with postage paid by the shop.
+// Bespoke pens are ordered through the enquiry form and never listed here.
+const days=(minValue,maxValue)=>({'@type':'QuantitativeValue',minValue,maxValue,unitCode:'DAY'});
+const returnPolicy={'@type':'MerchantReturnPolicy',applicableCountry:'TW',returnPolicyCountry:'TW',returnPolicyCategory:'https://schema.org/MerchantReturnFiniteReturnWindow',merchantReturnDays:7,returnMethod:'https://schema.org/ReturnByMail',returnFees:'https://schema.org/FreeReturn',merchantReturnLink:SITE+'/shopping-guide'};
+const shippingDetails=(price,region)=>({'@type':'OfferShippingDetails',shippingRate:{'@type':'MonetaryAmount',value:region.freeOver&&price>=region.freeOver?0:region.fee,currency:'TWD'},shippingDestination:{'@type':'DefinedRegion',addressCountry:'TW'},deliveryTime:{'@type':'ShippingDeliveryTime',handlingTime:days(1,3),transitTime:days(1,3)}});
+export function productMeta(products,search,taiwan){
  const p=representative(products);if(!p)return {noindex:true};
  const english=!!plain(p.english?.name),isEnglish=english&&search.get('lang')==='en',brand=/^藏娥/.test(p.name)||p.sku.startsWith('change-')?'藏娥 Chang’e':/wugon[go]/i.test(p.name+p.sku)?'WUGONG 吾鋼':'';
  const title=productTitle(p,isEnglish),description=productDescription(p,isEnglish),images=(p.images||[]).map(absolute).filter(Boolean);
  const meta=finish({title,description,type:'product',image:images[0]||absolute('/964161_0.jpg')},'/product',{sku:p.sku},english,search.get('lang'));
- const product={'@context':'https://schema.org','@type':'Product',name:isEnglish?plain(p.english.name):plain(p.name),description,sku:p.sku,...(images.length?{image:images}:{}),...(brand?{brand:{'@type':'Brand',name:brand}}:{}),offers:{'@type':'Offer',url:meta.canonical,priceCurrency:'TWD',price:p.price,itemCondition:'https://schema.org/NewCondition',availability:'https://schema.org/'+(p.available>0?'InStock':'OutOfStock')}};
+ const product={'@context':'https://schema.org','@type':'Product',name:isEnglish?plain(p.english.name):plain(p.name),description,sku:p.sku,...(images.length?{image:images}:{}),...(brand?{brand:{'@type':'Brand',name:brand}}:{}),offers:{'@type':'Offer',url:meta.canonical,priceCurrency:'TWD',price:p.price,itemCondition:'https://schema.org/NewCondition',availability:'https://schema.org/'+(p.available>0?'InStock':'OutOfStock'),hasMerchantReturnPolicy:returnPolicy,...(Number.isSafeInteger(taiwan?.fee)?{shippingDetails:shippingDetails(p.price,taiwan)}:{})}};
  const crumbs={'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[['WUGONG 吾鋼',SITE+'/'],[isEnglish?'Shop':'品牌作品',address('/shop',isEnglish?{lang:'en'}:{})],[product.name,meta.canonical]].map(([name,item],i)=>({'@type':'ListItem',position:i+1,name,item}))};
  meta.jsonLd=[product,crumbs];return meta;
 }
