@@ -156,7 +156,7 @@
 
 /* Keep all three homepage brand titles in one fixed, shared slot. */
 #shop,
-.shop-brand-anchor { scroll-margin-top: 96px; }
+.shop-brand-anchor { scroll-margin-top: -80px; } /* Skip the section padding so the brand choices land on screen. */
 #shop .section-title h2 {
   white-space: normal !important;
   display: grid;

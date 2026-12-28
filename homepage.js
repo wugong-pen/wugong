@@ -23,6 +23,19 @@ for (const link of shopBrandLinks) link.addEventListener('click', event => {
 });
 updateShopBrandLink();
 
+// Videos and photos load after the page opens and push sections down, so keep a linked section in place until the visitor takes over.
+function holdLinkedSection(){
+  const target=location.hash.length>1&&document.getElementById(location.hash.slice(1));
+  if(!target||['back_forward','reload'].includes(performance.getEntriesByType('navigation')[0]?.type))return;
+  const place=()=>target.scrollIntoView({behavior:'instant',block:'start'});
+  const observer=new ResizeObserver(place),inputs=['wheel','touchstart','pointerdown','keydown'];
+  const stop=()=>{observer.disconnect();clearTimeout(timer);inputs.forEach(type=>removeEventListener(type,stop));};
+  const timer=setTimeout(stop,10000);
+  inputs.forEach(type=>addEventListener(type,stop,{passive:true}));
+  observer.observe(document.body);
+}
+holdLinkedSection();
+
 // Unfinished slides in the editor must not stop the rest of the preview from updating.
 function apply(config){renderSocial(config.social);applyHomepage({...config,slides:[],imageLink:'',slideInterval:5});renderHero(config,preview);renderHomepageMedia(config.media||[]);}
 const preview=new URLSearchParams(location.search).get('homepage-preview')==='1'&&parent!==window;
