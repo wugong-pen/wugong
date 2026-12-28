@@ -38,3 +38,13 @@ test('preview host and private pages keep noindex headers',async()=>{
    assert.match((await request(official,path)).headers.get('X-Robots-Tag'),/noindex/,path);
  }
 });
+test('old shop addresses move permanently and current pages do not',async()=>{
+ const moves={
+  '/product/product&page=1&limit=20&product_id=20':'/product?sku=legacy-20','/product/product&page=2&product_id=15':'/product?sku=legacy-15',
+  '/index.php?route=product/product&product_id=24':'/product?sku=legacy-24','/product/product&product_id=37':'/product?sku=product-fuji',
+  '/product/product&product_id=38':'/product?sku='+encodeURIComponent('pojun-偃月刀尖'),'/product/product&product_id=999':'/shop',
+  '/世界奇木系列?sort=rating&limit=40':'/shop?category=wugong-wood','/手工墨水':'/shop?category=wugong-ink','/product/category&path=2':'/shop','/latest?page=1':'/shop',
+  '/blog/post/19':'/content','/blog':'/content','/information/news':'/content','/contact':'/inquiry','/pages/聯絡我們':'/inquiry','/pages/5':'/','/account/order/payment':'/member'};
+ for(const [from,to] of Object.entries(moves)){const r=await request(official,from);assert.equal(r.status,301,from);assert.equal(r.headers.get('Location'),to,from);}
+ for(const path of ['/','/?lang=en','/shop','/shop?category=wugong-wood','/product?sku=legacy-20&lang=en','/product.html?sku=legacy-20','/content?kind=blog','/article?id=x','/inquiry','/brands','/nib-guide','/member','/login.css','/%E0%A4%A'])assert.notEqual((await request(official,path)).status,301,path);
+});
