@@ -167,11 +167,11 @@ if(location.hash==='#cookie-check')void(async()=>{
 
 async function loadNewsletter(){
  $('saveNewsletter').disabled=true;
- try{const d=await api('/api/member/newsletter');$('newsletterEnabled').checked=d.enabled;$('newsletterStatus').textContent=d.enabled?'已選擇訂閱 / Subscribed':'尚未訂閱 / Not subscribed';$('saveNewsletter').disabled=false;}
- catch(e){$('newsletterStatus').textContent='無法載入訂閱設定，請重新整理。 / Unable to load preferences. Please refresh.';}
+ try{const d=await api('/api/member/newsletter');$('newsletterEnabled').checked=d.enabled;$('newsletterStatus').textContent=d.enabled?'已訂閱':'尚未訂閱';$('saveNewsletter').disabled=false;}
+ catch(e){$('newsletterStatus').textContent='無法載入訂閱設定，請重新整理。';}
 }
 $('newsletterForm').addEventListener('submit',async e=>{
  e.preventDefault();$('saveNewsletter').disabled=true;
- try{const d=await api('/api/member/newsletter','POST',{enabled:$('newsletterEnabled').checked});$('newsletterStatus').textContent=d.enabled?'已儲存訂閱設定 / Subscription saved':'已取消活動電子報 / Unsubscribed from news and events';}
+ try{const d=await api('/api/member/newsletter','POST',{enabled:$('newsletterEnabled').checked});$('newsletterStatus').textContent=d.enabled?'已訂閱':'已取消訂閱';}
  catch(e){$('newsletterStatus').textContent=e.message;}finally{$('saveNewsletter').disabled=false;}
 });
