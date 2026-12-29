@@ -1,4 +1,4 @@
-export const newsletterAudiences={all:'全部已訂閱買家',domestic:'國內已訂閱買家',overseas:'海外已訂閱買家'};
+export const newsletterAudiences={all:'全部已訂閱會員',domestic:'國內已訂閱會員',overseas:'海外已訂閱會員'};
 export const blankNewsletter=()=>({id:crypto.randomUUID(),version:0,state:'draft',audience:'all',subject:'',zh:'',en:'',image:'',imageAlt:'',link:'',linkLabel:''});
 const invalid=message=>{throw Object.assign(new Error(message),{status:400});};
 export function validateNewsletter(data){
@@ -16,8 +16,8 @@ export function validateNewsletter(data){
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function newsletterContent(d,origin,unsubscribe='',preview=false){
- const intro=preview?'此信為內容預覽，尚未寄送給買家。 / Content preview; not sent to buyers.':'';
- const stop=unsubscribe?'取消活動電子報訂閱 / Unsubscribe: '+unsubscribe:'正式寄給買家的信件會附上退訂連結。 / Buyer emails include an unsubscribe link.';
+ const intro=preview?'此信為內容預覽，尚未寄送給會員。 / Content preview; not sent to members.':'';
+ const stop=unsubscribe?'取消活動電子報訂閱 / Unsubscribe: '+unsubscribe:'正式寄給會員的信件會附上退訂連結。 / Member emails include an unsubscribe link.';
  const footer='WUGONG 吾鋼 · wugong.pen@gmail.com\n取消活動電子報不影響訂單、出貨及必要售後通知。\nUnsubscribing does not affect essential order, shipping or service notices.';
  return {
   text:[intro,d.zh,d.en,d.image?d.imageAlt+'\n'+origin+d.image:'',d.link?d.linkLabel+'\n'+d.link:'',footer,stop].filter(Boolean).join('\n\n'),

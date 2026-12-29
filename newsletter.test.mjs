@@ -27,13 +27,14 @@ test('newsletter validates fields and renders escaped bilingual HTML with safe i
  const p=newsletterContent(validateNewsletter(d),'https://shop.test','https://shop.test/unsubscribe');assert.match(p.html,/&lt;script&gt;/);assert.ok(!p.html.includes('<script>'));assert.match(p.text,/Hello/);assert.match(p.html,/取消活動電子報訂閱/);
  for(const bad of [undefined,{...d,subject:'x\r\nBcc:evil'},{...d,link:'javascript:alert(1)'},{...d,link:'https://user:pass@evil.test/'},{...d,image:'https://evil.test/pixel'},{...d,audience:'everyone'},{...d,zh:'',en:''}])assert.throws(()=>validateNewsletter(bad));
 });
-test('explicit consent and verified real buyers only, domestic/overseas segments and stale confirmations',async()=>{
+test('explicit consent and verified members, with or without a purchase, domestic/overseas segments and stale confirmations',async()=>{
  const {sql,env,call,addBuyer}=setup();await newsletterSchema(env);
  await addBuyer('tw');await addBuyer('jp','JP');await addBuyer('no','TW',false);await addBuyer('unverified','TW',true,false);await addBuyer('pending','TW',true,true,'pending');await addBuyer('simulated');sql.exec("INSERT INTO admin_audit(id,member_id,action,order_number,previous_status,created_at) VALUES ('sim','admin','order.status','simulated','test_paid','2026-01-01')");
+ await addBuyer('never');sql.exec("DELETE FROM member_orders WHERE member_id='never';DELETE FROM orders WHERE order_number='never'");
  let d=(await call({action:'save',campaign:{...blankNewsletter(),subject:'活動',zh:'歡迎'}})).campaign;
- const approval=await call({action:'prepare',id:d.id,version:d.version});assert.equal(approval.count,2);
+ const approval=await call({action:'prepare',id:d.id,version:d.version});assert.equal(approval.count,5);
  await newsletterPreferenceStatement(env,{id:'jp',email:'jp@example.test'},false).run();await assert.rejects(call({action:'send',id:d.id,token:approval.token}),{status:409});assert.equal(sql.prepare('SELECT count(*) n FROM newsletter_recipients').get().n,0);
- d=(await call({action:'save',campaign:{...d,audience:'domestic'}})).campaign;const local=await call({action:'prepare',id:d.id,version:d.version});assert.equal(local.count,1);
+ d=(await call({action:'save',campaign:{...d,audience:'domestic'}})).campaign;const local=await call({action:'prepare',id:d.id,version:d.version});assert.equal(local.count,4);
  d=(await call({action:'save',campaign:{...d,subject:'修正主旨'}})).campaign;await assert.rejects(call({action:'send',id:d.id,token:local.token}),{status:409});
  await newsletterPreferenceStatement(env,{id:'jp',email:'jp@example.test'},true).run();d=(await call({action:'save',campaign:{...d,audience:'overseas'}})).campaign;assert.equal((await call({action:'prepare',id:d.id,version:d.version})).count,1);sql.close();
 });

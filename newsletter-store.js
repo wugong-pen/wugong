@@ -24,10 +24,10 @@ export async function memberNewsletter(request,env,m,data){
  const p=await env.DB.prepare('SELECT email,enabled FROM newsletter_preferences WHERE member_id=?').bind(m.id).first();
  return {enabled:!!p?.enabled&&p.email.toLowerCase()===m.email.toLowerCase(),email:m.email,verified:!!m.email_verified};
 }
-const qualifyingPurchase=`EXISTS(SELECT 1 FROM member_orders mo JOIN orders o ON o.order_number=mo.order_number WHERE mo.member_id=m.id AND o.status IN ('shipped','completed') AND NOT EXISTS(SELECT 1 FROM admin_audit a WHERE a.order_number=o.order_number AND (a.previous_status='test_paid' OR a.next_status='test_paid')))`;
+// Newsletters go to every active member who subscribed and verified their email; no purchase needed.
 async function audience(env,kind){
- const rows=await env.DB.prepare(`SELECT m.id AS member_id,lower(m.email) AS email,p.token,p.updated_at FROM members m JOIN newsletter_preferences p ON p.member_id=m.id JOIN member_email_verified v ON v.member_id=m.id WHERE m.active=1 AND p.enabled=1 AND lower(p.email)=lower(m.email) AND ${qualifyingPurchase} AND (?='all' OR (?='domestic' AND m.country='TW') OR (?='overseas' AND m.country<>'TW')) ORDER BY m.id LIMIT 5001`).bind(kind,kind,kind).all();
- if(rows.results.length>5000)fail(400,'單次寄送上限為 5,000 位買家，請縮小收件對象');
+ const rows=await env.DB.prepare(`SELECT m.id AS member_id,lower(m.email) AS email,p.token,p.updated_at FROM members m JOIN newsletter_preferences p ON p.member_id=m.id JOIN member_email_verified v ON v.member_id=m.id WHERE m.active=1 AND p.enabled=1 AND lower(p.email)=lower(m.email) AND (?='all' OR (?='domestic' AND m.country='TW') OR (?='overseas' AND m.country<>'TW')) ORDER BY m.id LIMIT 5001`).bind(kind,kind,kind).all();
+ if(rows.results.length>5000)fail(400,'單次寄送上限為 5,000 位會員，請縮小收件對象');
  return rows.results;
 }
 async function campaign(env,id){
@@ -75,7 +75,7 @@ export async function manageNewsletters(request,env,url,admin,readBody){
  if(action==='prepare'){
   if(d.state!=='draft'||d.version!==input.version)fail(409,'草稿已更新或開始寄送，請重新載入');
   if(!notificationConfigured(env))fail(503,'寄信服務尚未設定完成');
-  const people=await audience(env,d.audience);if(!people.length)fail(400,'目前沒有符合條件的已訂閱買家；買家需完成信箱驗證並有出貨或完成訂單');
+  const people=await audience(env,d.audience);if(!people.length)fail(400,'目前沒有符合條件的已訂閱會員；會員需完成信箱驗證');
   const key=token();await env.DB.prepare('DELETE FROM newsletter_approvals WHERE expires_at<?').bind(Date.now()).run();
   await env.DB.prepare('INSERT INTO newsletter_approvals VALUES (?,?,?,?,?,?)').bind(key,d.id,d.version,admin.id,JSON.stringify(people),Date.now()+10*60000).run();
   return {token:key,count:people.length,subject:d.subject,audience:d.audience};

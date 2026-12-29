@@ -1,20 +1,20 @@
 import {blankNewsletter,newsletterAudiences,newsletterContent} from './newsletter-model.js';
 export async function init({api,node,message}){
  if(new URLSearchParams(location.search).get('section')!=='newsletter')return false;
- document.getElementById('heading').textContent='買家電子報';
+ document.getElementById('heading').textContent='會員電子報';
  const view=document.getElementById('manage-view'),editor=document.getElementById('editor');let page=1;
  const states={draft:'草稿',sending:'分批寄送中',finished:'寄送處理完成'},delivery={waiting:'等待排入寄送',queued:'等待寄送／重試中',sent:'寄信服務已接受',cancelled:'已停止寄送',attention:'需要人工核對'};
  const button=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(e=>message(e.message));return b;};
  const field=(root,label,value='',type='text',max=6000)=>{const l=node('label',label),el=node(type==='textarea'?'textarea':'input');if(type!=='textarea')el.type=type;el.value=value;el.maxLength=max;l.append(el);root.append(l);return el;};
  async function load(){
   const d=await api('/api/admin/newsletters?page='+page);view.replaceChildren();
-  view.append(node('p','自行撰寫活動、新品與品牌消息。先儲存草稿、預覽，再確認寄出。既有會員不會自動訂閱；寄送僅限已訂閱、信箱已驗證且已有出貨或完成訂單的有效會員（不含模擬付款訂單）。國內／海外依會員資料的國家分類。'),button('＋ 新增電子報',()=>edit(blankNewsletter())));
+  view.append(node('p','自行撰寫活動、新品與品牌消息。先儲存草稿、預覽，再確認寄出。既有會員不會自動訂閱；寄送對象為已訂閱且信箱已驗證的有效會員，不需要有購買紀錄。國內／海外依會員資料的國家分類。'),button('＋ 新增電子報',()=>edit(blankNewsletter())));
   if(!d.campaigns.length)view.append(node('p','目前尚無電子報，您可以開始撰寫第一封。'));
   for(const c of d.campaigns){const row=node('section');row.className='manage-form';row.append(node('h2',c.subject),node('p',(states[c.state]||c.state)+' · '+new Date(c.updated_at).toLocaleString('zh-TW')),button(c.state==='draft'?'編輯草稿':'查看寄送紀錄',async()=>edit((await api('/api/admin/newsletters?id='+encodeURIComponent(c.id))).campaign)));view.append(row);}
   const prev=button('上一頁',async()=>{page--;await load();}),next=button('下一頁',async()=>{page++;await load();});prev.disabled=page===1;next.disabled=!d.hasMore;view.append(prev,node('span',' 第 '+page+' 頁 '),next);
  }
  async function edit(entry){
-  editor.replaceChildren();const f=node('form');f.className='manage-form';editor.append(f);f.append(node('h2',entry.version?'電子報內容':'新增電子報'),node('p','中英文內容需自行填寫，可擇一或兩者並列。預覽信不會建立買家寄送名單。正式寄出後內容會鎖定。'));
+  editor.replaceChildren();const f=node('form');f.className='manage-form';editor.append(f);f.append(node('h2',entry.version?'電子報內容':'新增電子報'),node('p','中英文內容需自行填寫，可擇一或兩者並列。預覽信不會建立會員寄送名單。正式寄出後內容會鎖定。'));
   const subject=field(f,'信件主旨',entry.subject,'text',160);subject.required=true;
   const label=node('label','收件對象'),segment=node('select');for(const [key,text]of Object.entries(newsletterAudiences)){const o=node('option',text);o.value=key;segment.append(o);}segment.value=entry.audience;label.append(segment);f.append(label);
   const zh=field(f,'中文內容',entry.zh,'textarea'),en=field(f,'English content',entry.en,'textarea');
@@ -29,7 +29,7 @@ export async function init({api,node,message}){
   let lockedButtons=[];function lock(v){busy=v;if(v){lockedButtons=[...f.querySelectorAll('button')].map(b=>[b,b.disabled]);for(const [b]of lockedButtons)b.disabled=true;}else{for(const [b,disabled]of lockedButtons)if(b.isConnected)b.disabled=disabled;lockedButtons=[];}for(const el of contentControls)el.disabled=v||readOnly;}
   async function run(fn){if(busy)return;lock(true);try{await fn();}catch(e){message(e.message);}finally{lock(false);}}
   const save=button('儲存草稿',()=>run(saveDraft));
-  async function saveDraft(){if(!dirty)return;if(!f.reportValidity())throw Error('請確認必填欄位');const d=await api('/api/admin/newsletters','POST',{action:'save',campaign:value()});entry=d.campaign;dirty=false;await load();message('草稿已儲存，尚未寄給買家。');}
+  async function saveDraft(){if(!dirty)return;if(!f.reportValidity())throw Error('請確認必填欄位');const d=await api('/api/admin/newsletters','POST',{action:'save',campaign:value()});entry=d.campaign;dirty=false;await load();message('草稿已儲存，尚未寄給會員。');}
   function changed(){dirty=true;confirmation.replaceChildren();previewKey=crypto.randomUUID();}
   for(const el of contentControls)el.addEventListener('input',changed);
   upload.onchange=()=>run(async()=>{
@@ -41,13 +41,13 @@ export async function init({api,node,message}){
   actions.append(save,button('畫面預覽',()=>{preview.replaceChildren();const frame=node('iframe');frame.title='電子報內容預覽';frame.setAttribute('sandbox','');frame.style.cssText='width:100%;height:680px;border:1px solid #75654c;margin-top:20px';frame.srcdoc=newsletterContent(value(),location.origin,'',true).html;preview.append(frame);frame.scrollIntoView({behavior:'smooth'});}));
   const previewEmail=field(f,'預覽收件 Email（只寄一封）','','email',254);
   actions.append(button('寄送預覽信',()=>run(async()=>{if(!previewEmail.value||!previewEmail.reportValidity())throw Error('請填寫預覽收件 Email');if(!readOnly)await saveDraft();await api('/api/admin/newsletters','POST',{action:'preview',id:entry.id,email:previewEmail.value.trim(),key:previewKey});message('預覽信已排入寄送，請更新寄送紀錄查看結果。');await history(1);})),button('確認收件人數並準備寄出',()=>run(async()=>{
-   await saveDraft();const d=await api('/api/admin/newsletters','POST',{action:'prepare',id:entry.id,version:entry.version});confirmation.replaceChildren();confirmation.className='manage-form';confirmation.append(node('h3','寄出前確認'),node('p','主旨：'+d.subject),node('p','對象：'+newsletterAudiences[d.audience]+'；共 '+d.count+' 位買家。寄出後不能收回，內容將鎖定。'),button('確認寄出給 '+d.count+' 位買家',()=>run(async()=>{await api('/api/admin/newsletters','POST',{action:'send',id:entry.id,token:d.token});message('已開始分批寄送，請查看紀錄。');await load();await edit((await api('/api/admin/newsletters?id='+entry.id)).campaign);})),button('返回修改',()=>confirmation.replaceChildren()));confirmation.scrollIntoView({behavior:'smooth'});
+   await saveDraft();const d=await api('/api/admin/newsletters','POST',{action:'prepare',id:entry.id,version:entry.version});confirmation.replaceChildren();confirmation.className='manage-form';confirmation.append(node('h3','寄出前確認'),node('p','主旨：'+d.subject),node('p','對象：'+newsletterAudiences[d.audience]+'；共 '+d.count+' 位會員。寄出後不能收回，內容將鎖定。'),button('確認寄出給 '+d.count+' 位會員',()=>run(async()=>{await api('/api/admin/newsletters','POST',{action:'send',id:entry.id,token:d.token});message('已開始分批寄送，請查看紀錄。');await load();await edit((await api('/api/admin/newsletters?id='+entry.id)).campaign);})),button('返回修改',()=>confirmation.replaceChildren()));confirmation.scrollIntoView({behavior:'smooth'});
   })));
   f.append(actions,confirmation,preview,records);
   if(readOnly){save.hidden=true;actions.lastElementChild.hidden=true;actions.append(button('複製為新草稿',()=>edit({...entry,id:crypto.randomUUID(),version:0,state:'draft'})));}
   actions.append(button('關閉編輯',()=>editor.replaceChildren()));
   async function history(p){
-   const d=await api('/api/admin/newsletters?'+new URLSearchParams({id:entry.id,page:p}));records.replaceChildren();records.className='manage-form';records.append(node('h3','寄送紀錄'),node('p','「寄信服務已接受」不代表已進入收件匣；需人工核對的紀錄不會自動重新寄送。'),node('p',d.counts.map(x=>(delivery[x.state]||x.state)+'：'+x.total).join(' / ')||'尚未寄給買家。'),button('更新寄送紀錄',()=>history(p)));
+   const d=await api('/api/admin/newsletters?'+new URLSearchParams({id:entry.id,page:p}));records.replaceChildren();records.className='manage-form';records.append(node('h3','寄送紀錄'),node('p','「寄信服務已接受」不代表已進入收件匣；需人工核對的紀錄不會自動重新寄送。'),node('p',d.counts.map(x=>(delivery[x.state]||x.state)+'：'+x.total).join(' / ')||'尚未寄給會員。'),button('更新寄送紀錄',()=>history(p)));
    for(const r of d.previews)records.append(node('p','預覽信：'+delivery[r.state]+(r.sent_at?' · '+new Date(r.sent_at).toLocaleString('zh-TW'):'')+(r.last_error?' · '+r.last_error:'')));
    for(const r of d.records)records.append(node('p',r.email+' · '+delivery[r.state]+(r.last_error?' · '+r.last_error:'')));
    const prev=button('紀錄上一頁',()=>history(p-1)),next=button('紀錄下一頁',()=>history(p+1));prev.disabled=p===1;next.disabled=!d.hasMore;records.append(prev,next);
