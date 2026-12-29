@@ -453,6 +453,7 @@ export const extraTranslations = {
   "請確認購物車商品": "Please check the items in your cart",
   "請確認數字範圍": "Please check the number entered",
   "文字欄位格式或長度不正確": "Check the format and length of the text entered",
+  "選購文中作品 →": "Shop the featured work →",
   "閱讀原始報導／相關連結 ↗": "Read the original report / related link ↗",
   "標準": "Standard",
   "WUGONG 筆尖": "WUGONG nib",

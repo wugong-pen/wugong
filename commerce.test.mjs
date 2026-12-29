@@ -17,6 +17,17 @@ test('content videos accept only YouTube IDs and verified URL shapes',()=>{
  for(const url of ['https://youtu.be/M7lc1UVf-VE','https://www.youtube.com/watch?v=M7lc1UVf-VE','https://www.youtube.com/shorts/M7lc1UVf-VE','https://www.youtube-nocookie.com/embed/M7lc1UVf-VE','<iframe width="560" height="315" src="https://www.youtube.com/embed/M7lc1UVf-VE?start=5&amp;rel=0" title="Video" allowfullscreen></iframe>'])assert.equal(youtubeId(url),'M7lc1UVf-VE');
  for(const url of ['javascript:alert(1)','https://evil.test/watch?v=M7lc1UVf-VE','https://www.youtube.com.evil.test/watch?v=M7lc1UVf-VE','https://secret@www.youtube.com/watch?v=M7lc1UVf-VE','https://youtu.be/bad','<script>alert(1)</script>','<iframe src="https://evil.test/video"></iframe>'])assert.throws(()=>youtubeId(url));
 });
+test('journal articles carry an optional product link, also on databases created before it existed',async()=>{
+ const {sql,call}=setup();const base={id:'',version:0,kind:'blog',status:'published',title:'連結測試',summary:'',date:'2026-12-29',cover:'',source:'',blocks:[{type:'text',text:'內文'}]};
+ const plain=(await call('/api/admin/content-entry','POST',base)).data.entry;assert.equal(plain.shop,'');
+ sql.exec('ALTER TABLE content_entries DROP COLUMN shop');
+ assert.equal((await call('/api/content-entry?id='+plain.id,'GET',undefined,'')).data.entry.shop,'');
+ const linked=(await call('/api/admin/content-entry','POST',{...plain,shop:'https://wugong-pen.com/product.html?sku=a&lang=en'})).data.entry;assert.equal(linked.shop,'https://wugong-pen.com/product.html?sku=a');
+ const shown=(await call('/api/content-entry?id='+plain.id,'GET',undefined,'')).data.entry;assert.equal(shown.shop,linked.shop);assert.deepEqual(Object.keys(shown).sort(),['blocks','cover','date','id','kind','shop','source','summary','title']);
+ assert.equal((await call('/api/admin/content-entry','POST',{...linked,shop:''})).data.entry.shop,'');
+ for(const shop of ['javascript:alert(1)','http://wugong-pen.com/','https://u:p@example.test'])assert.equal((await call('/api/admin/content-entry','POST',{...base,shop})).status,400);
+ sql.close();
+});
 test('five journal categories protect drafts, publish and archive safely, validate links and audit atomically',async()=>{
  const {sql,call}=setup();
  assert.deepEqual((await call('/api/content','GET',undefined,'')).data.entries,[]);

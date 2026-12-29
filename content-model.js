@@ -7,6 +7,7 @@ export const contentStates={draft:'草稿',published:'已發布',archived:'已�
 const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 export const imagePath=v=>typeof v==='string'&&(/^\/media\/[a-f0-9]{64}$/.test(v)||/^\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(jpg|jpeg|png|webp)$/i.test(v));
 export function sourceURL(value){if(!value)return '';try{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password)throw Error();return u.href;}catch{fail('來源連結請使用完整的 https 網址');}}
+export function shopURL(value){if(!value)return '';try{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password)throw Error();if(/^(www\.)?wugong-pen\.com$/.test(u.hostname))u.searchParams.delete('lang');return u.href;}catch{fail('商品連結請使用完整的 https 網址');}}
 export function youtubeId(value){
  if(typeof value!=='string'||value.length>4000)fail('請貼上 YouTube 影片網址或嵌入程式碼');
  value=value.trim();
@@ -29,5 +30,5 @@ export function validateContent(d){
  if(blocks.filter(b=>b.type==='image').length>12)fail('每篇內容最多 12 張內文照片');
  if(title.length+summary.length+blocks.reduce((sum,b)=>sum+(b.text||b.caption||'').length,0)>7500)fail('每篇內容的文字總長度請在 7500 字以內');
  if(d.status==='published'&&!blocks.some(b=>b.type!=='text'||b.text))fail('發布前請加入內文、照片或影片');
- return {kind:d.kind,status:d.status,title,summary,date,cover,source:sourceURL(text(d.source,1000,'來源連結')),blocks};
+ return {kind:d.kind,status:d.status,title,summary,date,cover,source:sourceURL(text(d.source,1000,'來源連結')),shop:isBrandKind(d.kind)?'':shopURL(text(d.shop??'',1000,'商品連結')),blocks};
 }
