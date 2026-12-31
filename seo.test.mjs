@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import worker from './worker.js';
+import worker,{cleanLink} from './worker.js';
 
 const official='https://wugong-pen.com';
 const preview='https://wugong-test.wugong-pen.workers.dev';
@@ -62,4 +62,8 @@ test('product data for search states current Taiwan shipping, delivery time and 
  assert.deepEqual([offer(500,region).shippingDetails.deliveryTime.handlingTime.maxValue,offer(500,region).shippingDetails.deliveryTime.transitTime.maxValue],[3,3]);
  assert.equal(offer(500).shippingDetails,undefined);assert.equal(offer(500,{country:'TW',fee:null}).shippingDetails,undefined);
  const policy=offer(500).hasMerchantReturnPolicy;assert.equal(policy.merchantReturnDays,7);assert.match(policy.returnFees,/FreeReturn$/);assert.equal(policy.applicableCountry,'TW');
+});
+test('page links skip the .html redirect while checkout, payment and admin links stay as they are',()=>{
+ for(const [from,to] of [['/shop.html?category=wugong-wood','/shop?category=wugong-wood'],['/member.html#memberCoupons','/member#memberCoupons'],['/nib-guide.html','/nib-guide'],['/product.html?sku=a&lang=en','/product?sku=a&lang=en']])assert.equal(cleanLink(from),to);
+ for(const href of ['/','/#shop','/shop','/checkout.html','/payment-return.html?order=1','/admin-orders.html','https://example.test/shop.html','mailto:a@b.test'])assert.equal(cleanLink(href),href);
 });

@@ -9,6 +9,6 @@ test('collection pages are retired without changing the journal or shop',async()
  assert.ok(!read('./admin-homepage.js').includes('renderCollectionsEditor'));
  for(const category of ['pen','ink','craft']){
   const response=await worker.fetch(new Request('https://example.test/collection.html?category='+category),{});
-  assert.equal(response.status,302);assert.equal(response.headers.get('Location'),'/content.html');
+  assert.equal(response.status,302);assert.equal(response.headers.get('Location'),'/content');
  }
 });

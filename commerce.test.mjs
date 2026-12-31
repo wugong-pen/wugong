@@ -480,7 +480,7 @@ test('brands and artisans support independent illustrated posts without leaking 
  assert.equal((await call('/api/admin/content-entry','POST',{...base,kind:'artisan'},'member')).status,403);
  const journal=(await call('/api/admin/content-entry','POST',{...base,kind:'blog'})).data.entry;
  for(const kind of Object.keys(brandKinds)){
-  assert.equal(contentPath(kind),'/brands.html?kind='+kind);
+  assert.equal(contentPath(kind),'/brands?kind='+kind);
   const draft=(await call('/api/admin/content-entry','POST',{...base,kind,status:'draft'})).data.entry;
   assert.equal((await call('/api/content?kind='+kind,'GET',undefined,'')).data.entries.length,0);
   assert.equal((await call('/api/content-entry?id='+draft.id,'GET',undefined,'')).status,404);

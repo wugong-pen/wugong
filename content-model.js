@@ -2,7 +2,7 @@ export const contentKinds={blog:'網誌圖文',awards:'獲獎紀錄',events:'活
 export const brandKinds={artisan:'職人故事', 'brand-wugong':'吾鋼 wugong', 'brand-change':"藏娥 Chang'e", 'brand-mellowisle':'旅鼠宅工坊'};
 export const allContentKinds={...contentKinds,...brandKinds};
 export const isBrandKind=kind=>Object.hasOwn(brandKinds,kind);
-export const contentPath=kind=>(isBrandKind(kind)?'/brands.html':'/content.html')+(kind?'?kind='+encodeURIComponent(kind):'');
+export const contentPath=kind=>(isBrandKind(kind)?'/brands':'/content')+(kind?'?kind='+encodeURIComponent(kind):'');
 export const contentStates={draft:'草稿',published:'已發布',archived:'已封存'};
 const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 export const imagePath=v=>typeof v==='string'&&(/^\/media\/[a-f0-9]{64}$/.test(v)||/^\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(jpg|jpeg|png|webp)$/i.test(v));

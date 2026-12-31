@@ -651,6 +651,8 @@ export function oldShopRedirect(url){
   if(/^\/(?:pages\/[^/]+|sitemap|common\/home)$/.test(route))return '/';
   return null;
 }
+// Pages are served without .html, so links go straight there instead of through a redirect.
+export const cleanLink=href=>href.replace(/^\/(brands|content|article|shop|product|nib-guide|official-social|shopping-guide|inquiry|privacy|cart|member)\.html(?=$|[?#])/,'/$1');
 // Search metadata is optional: a lookup failure must never block the page itself.
 const siteRead=(env,path)=>{const url=new URL(path,SITE);return url.pathname.startsWith('/api/content')?publicContent(env,url):publicCommerce(new Request(url),env,url);};
 const squash=v=>String(v??'').trim().replace(/\s+/g,' ');
@@ -717,12 +719,12 @@ export default {
       else{
         const moved=['GET','HEAD'].includes(request.method)&&oldShopRedirect(url);
         if(moved)return new Response(null,{status:301,headers:{Location:moved,'Cache-Control':'public, max-age=3600'}});
-        if(/^\/collection(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/content.html','Cache-Control':'no-store'}});
+        if(/^\/collection(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/content','Cache-Control':'no-store'}});
         const workshopPage=url.pathname.match(/^\/(mellowisle-(?:pens|collaborations))(?:\.html)?\/?$/);
-        if(workshopPage)return new Response(null,{status:302,headers:{Location:'/shop.html?category='+workshopPage[1],'Cache-Control':'no-store'}});
+        if(workshopPage)return new Response(null,{status:302,headers:{Location:'/shop?category='+workshopPage[1],'Cache-Control':'no-store'}});
         const legacy=url.pathname.match(/^\/product-(egypt|fuji|huangshan|lushan|pojun|sihuang)(?:\.html)?\/?$/);
-        if(/^\/category-(craft|special)(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/shop.html?category=pen','Cache-Control':'no-store'}});
-        if(legacy)return new Response(null,{status:302,headers:{Location:'/product.html?family='+encodeURIComponent('product-'+legacy[1]),'Cache-Control':'no-store'}});
+        if(/^\/category-(craft|special)(?:\.html)?\/?$/.test(url.pathname))return new Response(null,{status:302,headers:{Location:'/shop?category=pen','Cache-Control':'no-store'}});
+        if(legacy)return new Response(null,{status:302,headers:{Location:'/product?family='+encodeURIComponent('product-'+legacy[1]),'Cache-Control':'no-store'}});
         const brandPage=url.pathname.match(/^\/(change|mellowisle)(?:\.html)?\/?$/);
         if(brandPage)return new Response(null,{status:302,headers:{Location:'/'+url.search+'#shop-'+brandPage[1],'Cache-Control':'no-store'}});
         const seo=publicSearchSite(url)&&request.method==='GET'&&hasPageMeta(url)&&url.searchParams.get('homepage-preview')!=='1';
@@ -741,7 +743,7 @@ export default {
             response=rewriter.transform(response);response=new Response(response.body,response);response.headers.delete('ETag');response.headers.delete('Last-Modified');
           }
         }
-        if(typeof HTMLRewriter!=='undefined'&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin')&&url.searchParams.get('homepage-preview')!=='1')response=new HTMLRewriter().on('head',{element(el){el.prepend('<script src="/member-idle.js"></script>',{html:true});}}).transform(response);
+        if(typeof HTMLRewriter!=='undefined'&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin')&&url.searchParams.get('homepage-preview')!=='1')response=new HTMLRewriter().on('a[href]',{element(el){const href=el.getAttribute('href'),link=cleanLink(href);if(link!==href)el.setAttribute('href',link);}}).on('head',{element(el){el.prepend('<script src="/member-idle.js"></script>',{html:true});}}).transform(response);
         if(env.APP_ENV==='staging'&&!liveEnabled(env)&&response.headers.get('Content-Type')?.includes('text/html')&&!url.pathname.startsWith('/admin'))response=new HTMLRewriter().on('body',{element(el){el.prepend('<aside role="note" style="background:#fff1c2;color:#342300;padding:12px 16px;text-align:center;font:600 16px/1.5 sans-serif">網站建置中｜尚未開放正式收款，請勿匯款。</aside>',{html:true});}}).transform(response);
       }
       const result=new Response(response.body,response);
