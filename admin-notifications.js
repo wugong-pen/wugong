@@ -12,7 +12,7 @@ export async function renderNotifications({api,node,order}){
  if(!order){
   const form=node('form'),label=node('label','新年關懷信預覽收件 Email'),email=node('input'),send=node('button','寄送一封新年關懷信預覽');
   email.type='email';email.required=true;email.maxLength=254;label.append(email);send.type='submit';
-  form.append(node('h3','每年新年關懷信'),node('p','已啟用：每年 1 月 1 日上午 9 點起（台灣時間）分批寄送中英文新年祝福與書寫關懷。對象為元旦前已有出貨或完成訂單的有效會員；排除模擬付款紀錄及已停止年度問候者，同一 Email 每年只寄一封。'),label,send);panel.append(form);
+  form.append(node('h3','每年新年關懷信'),node('p','已啟用：每年 1 月 1 日上午 9 點起（台灣時間）分批寄送中英文新年祝福。對象為所有啟用中且信箱已驗證的會員，不論是否下過單；排除測試信箱及已停止年度問候者，同一 Email 每年只寄一封。'),label,send);panel.append(form);
   const key=crypto.randomUUID();form.onsubmit=async e=>{e.preventDefault();send.disabled=true;email.disabled=true;try{show(await api('/api/admin/order-notifications','POST',{kind:'newyear-preview',email:email.value.trim(),key}));send.textContent='新年關懷預覽已排入寄送，請查看狀態';}catch(e){summary.textContent=e.message;send.disabled=false;email.disabled=false;}};
  }
  if(!order){
