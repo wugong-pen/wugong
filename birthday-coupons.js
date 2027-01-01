@@ -1,4 +1,6 @@
+import {newCouponCode} from './coupon-code.js';
 import {notificationSchema,notificationConfigured,ADMIN_EMAIL} from './order-notifications.js';
+// Birthday coupons are recognised by their target; codes issued before 2027-01 also start with this prefix.
 const H=8*3600000, prefix='BDAY-';
 export const birthdayTarget='birthday-wugong-change';
 export const birthdayCode=code=>typeof code==='string'&&code.startsWith(prefix);
@@ -20,7 +22,10 @@ export async function birthdaySchema(env){
 }
 const uuid=()=>crypto.randomUUID().replaceAll('-','');
 async function issueBirthday(env,id,period){
- const code=prefix+uuid().toUpperCase();
+ // A code already used by another coupon rolls the whole batch back; try again with a new one.
+ for(let attempt=1;;attempt++)try{return await grantBirthday(env,id,period,newCouponCode());}catch(e){if(attempt>=3||!/UNIQUE constraint failed: promotions\.code/.test(String(e.message)))throw e;}
+}
+async function grantBirthday(env,id,period,code){
  await env.DB.batch([
   env.DB.prepare(`INSERT OR IGNORE INTO birthday_coupon_grants(member_id,year,month,code) SELECT id,?,?,? FROM members WHERE id=? AND active=1 AND substr(birthday,6,2)=? AND length(birthday)=10`).bind(period.year,period.month,code,id,period.month),
   env.DB.prepare(`INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active) SELECT code,'percent',20,0,9007199254740991,'category',?,?,?,1,1 FROM birthday_coupon_grants WHERE member_id=? AND year=? AND code=?`).bind(birthdayTarget,period.starts,period.ends,id,period.year,code),

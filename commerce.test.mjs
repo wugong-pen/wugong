@@ -2,6 +2,7 @@ import {shippingQuote,shippingStatements} from './shipping.js';
 import {firstGiftQuote,firstGiftStatements,firstSchema,firstGiftForOrder,giftPhone} from './first-purchase.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';import worker from './worker.js';import {catalogQuote,catalogGuards} from './commerce.js';
 import {defaults} from './homepage-config.js';
+import {newCouponCode} from './coupon-code.js';
 import {youtubeId,brandKinds,contentPath} from './content-model.js';
 import {validateHomepage} from './homepage-config.js';
 test('homepage supports multiple ordered slideshows and embedded videos with legacy defaults',async()=>{
@@ -121,16 +122,16 @@ test('shared pen bodies prevent overselling across nibs, retain old stock, and c
  assert.equal((await call('/api/admin/nibs','POST',{name:'新款三層尖',active:1})).status,200);assert.equal((await call('/api/admin/nibs','POST',{name:'單尖',active:0})).status,200);await assert.rejects(()=>env.DB.batch(catalogGuards(env,one.items)));await assert.rejects(()=>catalogQuote(env,[{id:'pojun-單尖',nib:'單尖',quantity:1}]));sql.close();
 });
 test('coupon eligibility, caps, one use per member, atomic quota, expiry release and paid use persist',async()=>{
- const {sql,env,call}=setup(),now=Date.now();const c={code:'SAVE',kind:'percent',amount:10,minimum:20000,maximum:3000,scope:'family',target:'product-pojun',starts:new Date(now-60000).toISOString(),ends:new Date(now+86400000).toISOString(),quota:1,active:1,version:0};
+ const {sql,env,call}=setup(),now=Date.now();const c={code:'SAVE2027',kind:'percent',amount:10,minimum:20000,maximum:3000,scope:'family',target:'product-pojun',starts:new Date(now-60000).toISOString(),ends:new Date(now+86400000).toISOString(),quota:1,active:1,version:0};
  assert.equal((await call('/api/admin/coupon','POST',c,'member')).status,403);assert.equal((await call('/api/admin/coupon','POST',c)).status,200);
- const items=[{id:'pojun-單尖',nib:'單尖',quantity:1},{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}],q=await discountQuote(env,await catalogQuote(env,items),'SAVE','customer');assert.equal(q.discount,2500);assert.equal(q.total,142500);
- await assert.rejects(async()=>discountQuote(env,await catalogQuote(env,[items[1]]),'SAVE','customer'));
+ const items=[{id:'pojun-單尖',nib:'單尖',quantity:1},{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}],q=await discountQuote(env,await catalogQuote(env,items),'SAVE2027','customer');assert.equal(q.discount,2500);assert.equal(q.total,142500);
+ await assert.rejects(async()=>discountQuote(env,await catalogQuote(env,[items[1]]),'SAVE2027','customer'));
  const create=(id,member,quote)=>env.DB.batch([env.DB.prepare("INSERT INTO orders(order_number,total,status,payment) VALUES (?,?,'pending','paypal')").bind(id,quote.total),...reserveStatements(env,id,quote.items,'paypal'),...couponStatements(env,quote,member,id)]);
- await create('COUPON1','customer',q);await assert.rejects(()=>create('COUPON2','other',q));assert.equal(sql.prepare("SELECT count(*) n FROM orders WHERE order_number='COUPON2'").get().n,0);await assert.rejects(async()=>discountQuote(env,await catalogQuote(env,items),'SAVE','customer'));
+ await create('COUPON1','customer',q);await assert.rejects(()=>create('COUPON2','other',q));assert.equal(sql.prepare("SELECT count(*) n FROM orders WHERE order_number='COUPON2'").get().n,0);await assert.rejects(async()=>discountQuote(env,await catalogQuote(env,items),'SAVE2027','customer'));
  sql.exec("UPDATE checkout_reservations SET expires_at='2000-01-01'");await expireReservations(env);assert.equal(sql.prepare('SELECT count(*) n FROM promotion_claims').get().n,0);
- const again=await discountQuote(env,await catalogQuote(env,items),'SAVE','customer');await create('COUPON3','customer',again);await lockPayment(env,'COUPON3');await settlePayment(env,{order_number:'COUPON3',total:again.total},'paypal','coupon-paid');await expireReservations(env);assert.equal(sql.prepare('SELECT count(*) n FROM promotion_claims').get().n,1);
+ const again=await discountQuote(env,await catalogQuote(env,items),'SAVE2027','customer');await create('COUPON3','customer',again);await lockPayment(env,'COUPON3');await settlePayment(env,{order_number:'COUPON3',total:again.total},'paypal','coupon-paid');await expireReservations(env);assert.equal(sql.prepare('SELECT count(*) n FROM promotion_claims').get().n,1);
  assert.equal(sql.prepare("SELECT discount FROM order_discounts WHERE order_number='COUPON1'").get().discount,2500);
- assert.equal((await call('/api/admin/coupon','POST',{...c,version:1,kind:'fixed',amount:999999,maximum:3000,quota:2})).status,200);const cap=await discountQuote(env,await catalogQuote(env,items),'SAVE','other').catch(e=>e);assert.equal(cap.discount,3000);sql.close();
+ assert.equal((await call('/api/admin/coupon','POST',{...c,version:1,kind:'fixed',amount:999999,maximum:3000,quota:2})).status,200);const cap=await discountQuote(env,await catalogQuote(env,items),'SAVE2027','other').catch(e=>e);assert.equal(cap.discount,3000);sql.close();
 });
 test('YouTube embed parser accepts video identifiers and rejects arbitrary embeds',()=>{assert.equal(youtube('https://youtu.be/dQw4w9WgXcQ'),'dQw4w9WgXcQ');assert.equal(youtube('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>'),'dQw4w9WgXcQ');assert.throws(()=>youtube('<script>alert(1)</script>'));assert.throws(()=>youtube('https://evil.test/embed/dQw4w9WgXcQ'));});
 
@@ -145,23 +146,23 @@ test('brand categories reach public pages, copied products and coupon eligibilit
  assert.equal((await call('/api/catalog?category='+id)).data.products[0].category,'ink');
  assert.equal((await call('/api/catalog?category=wugong')).data.products.length,1);
  const copied=await call('/api/admin/copy-product','POST',{family:product.family});assert.equal(sql.prepare('SELECT category_id FROM product_categories WHERE sku=?').get(copied.data.family+'-0').category_id,id);
- const coupon={code:'BRAND',kind:'fixed',amount:100,minimum:0,maximum:100,scope:'category',target:'wugong',starts:new Date(Date.now()-60000).toISOString(),ends:new Date(Date.now()+86400000).toISOString(),quota:10,active:1,version:0};
- assert.equal((await call('/api/admin/coupon','POST',coupon)).status,200);assert.equal((await discountQuote(env,await catalogQuote(env,[{id:product.sku,nib:'藍色',quantity:1}]),'BRAND','customer')).discount,100);
+ const coupon={code:'BRAND100',kind:'fixed',amount:100,minimum:0,maximum:100,scope:'category',target:'wugong',starts:new Date(Date.now()-60000).toISOString(),ends:new Date(Date.now()+86400000).toISOString(),quota:10,active:1,version:0};
+ assert.equal((await call('/api/admin/coupon','POST',coupon)).status,200);assert.equal((await discountQuote(env,await catalogQuote(env,[{id:product.sku,nib:'藍色',quantity:1}]),'BRAND100','customer')).discount,100);
  assert.equal((await call('/api/admin/categories','POST',{id,name:'新名稱',parent:'wugong',kind:'ink',version:1})).status,200);
  assert.equal((await call('/api/admin/categories','POST',{id,name:'新名稱',parent:'wugong',kind:'pen',version:2})).status,400);
  assert.equal((await call('/api/admin/product','POST',{...product,version:1,category_id:'missing'})).status,400);sql.close();
 });
 
 test('zero-value gift coupons create immutable order gifts, retain usage guards and reject overseas ink gifts',async()=>{
- const {sql,env,call}=setup(),c={code:'GIFT',kind:'gift',amount:0,maximum:0,minimum:100,scope:'all',target:'',gift_text:'贈送 wugong 墨水 1 瓶',gift_kind:'ink',starts:new Date(Date.now()-60000).toISOString(),ends:new Date(Date.now()+86400000).toISOString(),quota:1,active:1,version:0};
+ const {sql,env,call}=setup(),c={code:'GIFT2027',kind:'gift',amount:0,maximum:0,minimum:100,scope:'all',target:'',gift_text:'贈送 wugong 墨水 1 瓶',gift_kind:'ink',starts:new Date(Date.now()-60000).toISOString(),ends:new Date(Date.now()+86400000).toISOString(),quota:1,active:1,version:0};
  assert.equal((await call('/api/admin/coupon','POST',{...c,gift_text:''})).status,400);assert.equal((await call('/api/admin/coupon','POST',c)).status,200);
- const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}],q=await discountQuote(env,await catalogQuote(env,items),'GIFT','customer');assert.equal(q.discount,0);assert.equal(q.total,120000);assert.equal(q.gift,c.gift_text);
- const order={customer:{name:'test',country:'JP',address:'test',phone:'+819012345678'},items,payment:'bank',expectedTotal:q.total,coupon:'GIFT'};
+ const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}],q=await discountQuote(env,await catalogQuote(env,items),'GIFT2027','customer');assert.equal(q.discount,0);assert.equal(q.total,120000);assert.equal(q.gift,c.gift_text);
+ const order={customer:{name:'test',country:'JP',address:'test',phone:'+819012345678'},items,payment:'bank',expectedTotal:q.total,coupon:'GIFT2027'};
  assert.equal((await call('/api/order','POST',order,'member',{'Idempotency-Key':'gift-overseas-order'})).status,400);
  const r=await call('/api/order','POST',{...order,customer:{...order.customer,country:'TW'}},'member',{'Idempotency-Key':'gift-domestic-order'});assert.equal(r.status,200,JSON.stringify(r.data));
  const detail=await call('/api/admin/order-management?order='+r.data.orderNumber);assert.equal(detail.data.gift.description,c.gift_text+'；首購贈品：wugong 墨水一瓶');assert.equal(detail.data.discount.discount,0);
  assert.ok(sql.prepare('SELECT note FROM orders WHERE order_number=?').get(r.data.orderNumber).note.includes(c.gift_text));
- await assert.rejects(async()=>discountQuote(env,await catalogQuote(env,items),'GIFT','customer'));
+ await assert.rejects(async()=>discountQuote(env,await catalogQuote(env,items),'GIFT2027','customer'));
  assert.equal((await call('/api/admin/coupon','POST',{...c,version:1,gift_text:'新贈品'})).status,200);
  assert.equal(sql.prepare('SELECT description FROM order_gifts WHERE order_number=?').get(r.data.orderNumber).description,c.gift_text);
  sql.exec("UPDATE checkout_reservations SET expires_at='2000-01-01'");await expireReservations(env);assert.equal(sql.prepare('SELECT count(*) n FROM promotion_claims').get().n,0);assert.equal(sql.prepare('SELECT count(*) n FROM order_gifts').get().n,1);sql.close();
@@ -257,18 +258,18 @@ test('first-only gift codes stack with ordinary coupons and never reset eligibil
  assert.equal((await call('/api/admin/first-coupons','POST',first,'admin',{Origin:'https://evil.test'})).status,403);
  assert.equal((await call('/api/admin/first-coupons','POST',{...first,region:'all'})).status,400);
  assert.equal((await call('/api/admin/first-coupons','POST',first)).status,200);
- assert.equal((await call('/api/admin/first-coupons','POST',{...first,code:'FIRSTBOOK',kind:'other',region:'all',description:'筆記本一本'})).status,200);
- const ordinary={code:'SALE100',kind:'fixed',amount:100,maximum:100,minimum:0,scope:'all',target:'',starts:'2020-01-01',ends:'2099-01-01',quota:100,active:1,version:0};assert.equal((await call('/api/admin/coupon','POST',ordinary)).status,200);
+ assert.equal((await call('/api/admin/first-coupons','POST',{...first,code:'FIRSTBKS',kind:'other',region:'all',description:'筆記本一本'})).status,200);
+ const ordinary={code:'SALE1000',kind:'fixed',amount:100,maximum:100,minimum:0,scope:'all',target:'',starts:'2020-01-01',ends:'2099-01-01',quota:100,active:1,version:0};assert.equal((await call('/api/admin/coupon','POST',ordinary)).status,200);
  assert.equal((await call('/api/admin/coupon','POST',{...ordinary,code:first.code})).status,400);assert.equal((await call('/api/admin/first-coupons','POST',{...first,code:ordinary.code})).status,400);
- const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];const payload={items,country:'TW',coupon:'SALE100',firstCoupon:'FIRSTINK'};
+ const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];const payload={items,country:'TW',coupon:'SALE1000',firstCoupon:'FIRSTINK'};
  let q=await call('/api/checkout/quote','POST',payload,'member');assert.equal(q.status,200,JSON.stringify(q.data));assert.equal(q.data.total,119900);assert.equal(q.data.firstGift.code,'FIRSTINK');
  assert.equal((await call('/api/checkout/quote','POST',{...payload,country:'JP'},'member')).status,400);assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:'FIRSTINK'},'member')).status,400);
- const order={items,customer:{name:'會員',phone:'0900000000',address:'地址',country:'TW'},coupon:'SALE100',firstCoupon:'FIRSTINK',expectedTotal:q.data.total,payment:'bank'};const r=await call('/api/order','POST',order,'member',{'Idempotency-Key':'combined-coupons-001'});assert.equal(r.status,200,JSON.stringify(r.data));
- assert.equal(sql.prepare('SELECT count(*) n FROM first_purchase_gifts').get().n,1);assert.equal(sql.prepare('SELECT code FROM first_purchase_redemptions').get().code,'FIRSTINK');assert.equal(sql.prepare('SELECT code FROM promotion_claims').get().code,'SALE100');assert.match(sql.prepare('SELECT note FROM orders WHERE order_number=?').get(r.data.orderNumber).note,/FIRSTINK/);
+ const order={items,customer:{name:'會員',phone:'0900000000',address:'地址',country:'TW'},coupon:'SALE1000',firstCoupon:'FIRSTINK',expectedTotal:q.data.total,payment:'bank'};const r=await call('/api/order','POST',order,'member',{'Idempotency-Key':'combined-coupons-001'});assert.equal(r.status,200,JSON.stringify(r.data));
+ assert.equal(sql.prepare('SELECT count(*) n FROM first_purchase_gifts').get().n,1);assert.equal(sql.prepare('SELECT code FROM first_purchase_redemptions').get().code,'FIRSTINK');assert.equal(sql.prepare('SELECT code FROM promotion_claims').get().code,'SALE1000');assert.match(sql.prepare('SELECT note FROM orders WHERE order_number=?').get(r.data.orderNumber).note,/FIRSTINK/);
  sql.prepare("UPDATE orders SET status='paid' WHERE order_number=?").run(r.data.orderNumber);sql.prepare("UPDATE checkout_reservations SET state='sold' WHERE order_number=?").run(r.data.orderNumber);
- for(const firstCoupon of ['FIRSTINK','FIRSTBOOK'])assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',firstCoupon},'member')).status,409);
+ for(const firstCoupon of ['FIRSTINK','FIRSTBKS'])assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',firstCoupon},'member')).status,409);
  assert.equal((await call('/api/admin/first-coupons','POST',{...first,version:1,description:'更改贈品'})).status,200);assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',firstCoupon:'FIRSTINK'},'member')).status,409);assert.equal(sql.prepare('SELECT description FROM first_purchase_gifts').get().description,first.description);
- assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:'SALE100'},'member')).status,409);assert.equal((await call('/api/admin/coupon','POST',{...ordinary,version:1,amount:80})).status,200);assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:'SALE100'},'member')).status,409);
+ assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:'SALE1000'},'member')).status,409);assert.equal((await call('/api/admin/coupon','POST',{...ordinary,version:1,amount:80})).status,200);assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:'SALE1000'},'member')).status,409);
  assert.equal((await call('/api/admin/first-coupons')).data.coupons.find(c=>c.code==='FIRSTINK').used,1);sql.prepare("UPDATE orders SET status='cancelled' WHERE order_number=?").run(r.data.orderNumber);assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',firstCoupon:'FIRSTINK'},'member')).status,200);assert.equal(sql.prepare('SELECT count(*) n FROM first_purchase_redemptions').get().n,0);
  sql.exec("CREATE TRIGGER deny_first_code_audit BEFORE INSERT ON commerce_audit WHEN NEW.action='coupon.first-code' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END");assert.equal((await call('/api/admin/first-coupons','POST',{...first,version:2,active:0})).status,500);assert.equal(sql.prepare("SELECT active FROM first_purchase_codes WHERE code='FIRSTINK'").get().active,1);sql.close();
 });
@@ -335,7 +336,7 @@ test('legacy phone history is indexed and safe cancellation cannot release uncer
  const {sql,env,call}=setup();await firstSchema(env);
  sql.exec("INSERT INTO orders(order_number,phone,status) VALUES ('LEGACY','0912-345-678','completed'); INSERT INTO member_orders VALUES ('LEGACY','customer','TW','legacy-gift-key'); INSERT INTO first_purchase_gifts VALUES ('LEGACY','首購','墨水','ink','TW')");
  assert.equal(await firstGiftQuote({DB:Object.create(env.DB)},giftCart,'new-account','TW','','+886912345678'),null);
- const first={code:'ONCE',title:'一次',description:'筆記本',kind:'other',region:'all',active:1,version:0};assert.equal((await call('/api/admin/first-coupons','POST',first)).status,200);
+ const first={code:'ONCE2027',title:'一次',description:'筆記本',kind:'other',region:'all',active:1,version:0};assert.equal((await call('/api/admin/first-coupons','POST',first)).status,200);
  const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];const order={items,customer:{name:'顧客',phone:'0912345679',address:'地址',country:'TW'},payment:'bank',expectedTotal:120000};
  // Existing buyer still purchases normally, with no extra gift.
  const made=await call('/api/order','POST',order,'member',{'Idempotency-Key':'reported-no-cancel-01'});assert.equal(made.status,200);const number=made.data.orderNumber;
@@ -569,15 +570,15 @@ test('qualifying checkout snapshot enforces card registration at real paid shipm
 test('checkout coupon menu lists only what this member can still redeem',async()=>{
  const {sql,call}=setup(),menu=async()=>(await call('/api/checkout/coupons','GET',undefined,'member')).data.coupons;
  assert.equal((await call('/api/checkout/coupons','GET',undefined,'')).status,401);
- assert.deepEqual(await menu(),[]);
+ sql.exec("UPDATE members SET birthday=''");assert.deepEqual(await menu(),[]);
  const month=new Date(Date.now()+8*3600000).toISOString().slice(5,7);sql.exec("INSERT OR REPLACE INTO product_categories VALUES ('product-fuji','wugong-traditional')");sql.prepare('UPDATE members SET birthday=?').run('1990-'+month+'-01');
  const birthday=await menu();assert.equal(birthday.length,1);assert.equal(birthday[0].birthday,true);
- const base={code:'SALE100',kind:'fixed',amount:100,maximum:100,minimum:0,scope:'all',target:'',starts:'2020-01-01',ends:'2099-01-01',quota:1,active:1,version:0};
- for(const c of [base,{...base,code:'OFF',active:0},{...base,code:'OLD',ends:'2021-01-01'},{...base,code:'SOON',starts:'2098-01-01'}])assert.equal((await call('/api/admin/coupon','POST',c)).status,200);
- assert.deepEqual((await menu()).map(c=>c.code),[birthday[0].code,'SALE100']);
+ const base={code:'SALE1000',kind:'fixed',amount:100,maximum:100,minimum:0,scope:'all',target:'',starts:'2020-01-01',ends:'2099-01-01',quota:1,active:1,version:0};
+ for(const c of [base,{...base,code:'OFF20270',active:0},{...base,code:'OLD20270',ends:'2021-01-01'},{...base,code:'SOON2027',starts:'2098-01-01'}])assert.equal((await call('/api/admin/coupon','POST',c)).status,200);
+ assert.deepEqual((await menu()).map(c=>c.code),[birthday[0].code,'SALE1000']);
  const items=[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}];
  for(const {code} of await menu())assert.equal((await call('/api/checkout/quote','POST',{items,country:'TW',coupon:code},'member')).data.coupon,code);
- sql.exec("INSERT INTO orders(order_number,status) VALUES ('other-order','paid')");sql.prepare('INSERT INTO promotion_claims VALUES (?,?,?,?)').run('SALE100','owner','other-order',100);
+ sql.exec("INSERT INTO orders(order_number,status) VALUES ('other-order','paid')");sql.prepare('INSERT INTO promotion_claims VALUES (?,?,?,?)').run('SALE1000','owner','other-order',100);
  assert.deepEqual((await menu()).map(c=>c.code),[birthday[0].code]);sql.close();
 });
 
@@ -587,15 +588,15 @@ test('coupons can be limited to one, two or all three brands',async()=>{
   const sku='brand-'+brand;if(brand==='mellowisle')sql.exec("INSERT OR IGNORE INTO nib_types VALUES ('藍色',1)");
   assert.equal((await call('/api/admin/product','POST',{sku,family:sku,name:sku,variant:'藍色',category:'ink',category_id,price:1000,active:1,images:[],version:0})).status,200);cart[brand]={id:sku,nib:'藍色',quantity:1};}
  const base={kind:'percent',amount:10,minimum:0,maximum:100000,scope:'brand',starts:'2020-01-01',ends:'2099-01-01',quota:10,active:1,version:0};
- for(const [code,brands] of [['ONE',['mellowisle']],['TWO',['wugong','change']],['THREE',['wugong','change','mellowisle']]])assert.equal((await call('/api/admin/coupon','POST',{...base,code,brands})).status,200);
- for(const brands of [undefined,[],['missing'],['wugong','wugong-ink']])assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BAD',brands})).status,400);
- assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BAD',scope:'category',target:'brands:missing'})).status,400);
+ for(const [code,brands] of [['ONE20270',['mellowisle']],['TWO20270',['wugong','change']],['THREE270',['wugong','change','mellowisle']]])assert.equal((await call('/api/admin/coupon','POST',{...base,code,brands})).status,200);
+ for(const brands of [undefined,[],['missing'],['wugong','wugong-ink']])assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BAD20270',brands})).status,400);
+ assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BAD20270',scope:'category',target:'brands:missing'})).status,400);
  const all=Object.values(cart),discount=async(code,items)=>(await discountQuote(env,await catalogQuote(env,items),code,'customer')).discount;
- assert.equal(await discount('ONE',all),100);assert.equal(await discount('TWO',all),200);assert.equal(await discount('THREE',all),300);
- await assert.rejects(discount('TWO',[cart.mellowisle]),/僅限以下品牌/);await assert.rejects(discount('ONE',[cart.wugong,cart.change]),/旅鼠宅工坊/);
- const saved=(await call('/api/admin/coupons')).data.coupons;assert.deepEqual(saved.find(c=>c.code==='TWO').brands,['wugong','change']);
- assert.equal((await call('/api/admin/coupon','POST',{...base,code:'TWO',brands:['mellowisle'],version:1})).status,200);assert.equal(await discount('TWO',all),100);
- const menu=(await call('/api/checkout/coupons','GET',undefined,'member')).data.coupons;assert.equal(menu.find(c=>c.code==='THREE').brands.length,3);assert.ok(!('target' in menu[0]));sql.close();
+ assert.equal(await discount('ONE20270',all),100);assert.equal(await discount('TWO20270',all),200);assert.equal(await discount('THREE270',all),300);
+ await assert.rejects(discount('TWO20270',[cart.mellowisle]),/僅限以下品牌/);await assert.rejects(discount('ONE20270',[cart.wugong,cart.change]),/旅鼠宅工坊/);
+ const saved=(await call('/api/admin/coupons')).data.coupons;assert.deepEqual(saved.find(c=>c.code==='TWO20270').brands,['wugong','change']);
+ assert.equal((await call('/api/admin/coupon','POST',{...base,code:'TWO20270',brands:['mellowisle'],version:1})).status,200);assert.equal(await discount('TWO20270',all),100);
+ const menu=(await call('/api/checkout/coupons','GET',undefined,'member')).data.coupons;assert.equal(menu.find(c=>c.code==='THREE270').brands.length,3);assert.ok(!('target' in menu[0]));sql.close();
 });
 
 test('main photo slideshow keeps the first photo and publishes the others only within their dates',async()=>{
@@ -729,7 +730,7 @@ test('limited-time offers price every variant only inside their Taiwan dates, at
  assert.equal((await save(null)).status,200);assert.equal((await quote([m])).subtotal,2200);sql.close();
 });
 test('sale items take no coupon or card while other items still do, and the cheapest choice is only suggested',async()=>{
- const {sql,call,w,c,m,price,quote,order}=offerShop();price('product-fuji',2000);price('product-huangshan',1000);price('product-egypt',500);
+ const {sql,call,w,c,m,price,quote,order}=offerShop();sql.exec("UPDATE members SET birthday=''");price('product-fuji',2000);price('product-huangshan',1000);price('product-egypt',500);
  await quote([c]);const family=sql.prepare("SELECT family FROM products WHERE sku='product-fuji'").get().family;
  sql.prepare("INSERT INTO product_sales VALUES (?,'限時','','percent',80,'2020-01-01','2099-01-01',1)").run(family);
  const coupon=sql.prepare("INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active) VALUES (?,?,?,?,10000000,'all','','2020-01-01','2099-01-01',10,1)");
@@ -825,4 +826,19 @@ test('nib guide titles follow a renamed nib and keep bracketed notes and custom 
  assert.equal((await save({previous:'經典尖',name:'經典尖',english:'Classic nib'})).data.guides,0);
  assert.equal((await save({previous:'經典尖',name:'基本款',english:'Basic nib'})).status,200);assert.equal(title(ids['單尖（基本款）'].id)[0],'基本款');
  assert.ok((await call('/api/nib-guides','GET',undefined,'')).data.entries.some(e=>e.zh.name==='基本款'&&e.en.name==='Basic nib'));sql.close();
+});
+
+test('new coupon codes are 8 capital letters and digits while earlier codes keep working',async()=>{
+ for(let i=0;i<500;i++){const code=newCouponCode();assert.match(code,/^(?=.*[A-Z])(?=.*[2-9])[A-HJ-NP-Z2-9]{8}$/);}
+ const {sql,call}=setup(),base={code:'NEWCODE8',kind:'fixed',amount:100,maximum:100,minimum:0,scope:'all',target:'',starts:'2020-01-01',ends:'2099-01-01',quota:5,active:1,version:0};
+ for(const code of ['SHORT1','TOOLONG99','SALE-100','SALE_100'])assert.equal((await call('/api/admin/coupon','POST',{...base,code})).status,400);
+ assert.equal((await call('/api/admin/coupon','POST',{...base,code:'newcode8'})).status,200);
+ const first={code:'FIRST',title:'首購',description:'筆記本',kind:'other',region:'all',active:1,version:0};
+ assert.equal((await call('/api/admin/first-coupons','POST',first)).status,400);assert.equal((await call('/api/admin/first-coupons','POST',{...first,code:'first888'})).status,200);
+ sql.exec("INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active,version) VALUES ('OLD_LONG-CODE','fixed',100,0,100,'all','','2020-01-01','2099-01-01',5,1,1),('BIRTHDY8','percent',20,0,100,'category','birthday-wugong-change','2020-01-01','2099-01-01',1,1,1)");
+ const quote=code=>call('/api/checkout/quote','POST',{items:[{id:'product-fuji',nib:'WUGONG 筆尖',quantity:1}],country:'TW',coupon:code},'member');
+ assert.equal((await quote('OLD_LONG-CODE')).data.coupon,'OLD_LONG-CODE');
+ assert.equal((await call('/api/admin/coupon','POST',{...base,code:'OLD_LONG-CODE',version:1,quota:9})).status,200);
+ for(const version of [0,1])assert.equal((await call('/api/admin/coupon','POST',{...base,code:'BIRTHDY8',version})).status,400);
+ assert.equal((await quote('BIRTHDY8')).status,409);sql.close();
 });

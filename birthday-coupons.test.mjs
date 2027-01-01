@@ -26,7 +26,7 @@ test('birthday wallet and email queue issue once per year, verified mail only, n
  const jan=Date.parse('2027-01-01T00:00:00+08:00');await queueBirthdayGreetings(env,jan);await queueBirthdayGreetings(env,jan+300000);
  assert.equal(sql.prepare('SELECT count(*) n FROM birthday_coupon_grants').get().n,2);
  assert.equal(sql.prepare('SELECT count(*) n FROM order_notifications').get().n,1);
- const gift=(await memberBirthdayCoupons(env,'a',jan))[0];assert.equal(gift.state,'available');assert.equal(gift.ends,'2027-06-30T16:00:00.000Z');
+ const gift=(await memberBirthdayCoupons(env,'a',jan))[0];assert.match(gift.code,/^[A-Z0-9]{8}$/);assert.equal(gift.state,'available');assert.equal(gift.ends,'2027-06-30T16:00:00.000Z');
  const out=JSON.parse(sql.prepare('SELECT payload FROM order_notifications').get().payload);assert.match(out.subject,/生日快樂/);assert.match(out.text,new RegExp(gift.code));assert.match(out.text,/20% off/);
  sql.prepare('INSERT INTO member_email_verified VALUES (?,?)').run('b',2);await queueBirthdayGreetings(env,jan+300000);assert.equal(sql.prepare('SELECT count(*) n FROM order_notifications').get().n,2);
  add('late','1992-01-30');const late=(await memberBirthdayCoupons(env,'late',jan+10*86400000))[0];assert.ok(late.code);await queueBirthdayGreetings(env,jan+11*86400000);assert.equal(sql.prepare('SELECT count(*) n FROM order_notifications').get().n,3);
@@ -55,4 +55,16 @@ test('birthday unsubscribe confirms before updating, cancels queued email withou
  assert.equal((await birthdayUnsubscribe(new Request(url,{method:'POST',headers:{Origin:env.MAIL_ORIGIN}}),env)).status,200);
  const sent=[];const send=async(u,o)=>{sent.push(JSON.parse(o.body));return Response.json({id:'receipt'});};await drainNotifications(env,send);await queueBirthdayGreetings(env,stamp);await drainNotifications(env,send);
  assert.equal(sent.length,1);assert.deepEqual(sent[0].to,['b@example.test']);assert.equal((await memberBirthdayCoupons(env,'a',stamp))[0].state,'available');assert.equal((await birthdayAdminStats(env)).sent,1);assert.ok((await notificationStatus(env)).notifications.every(n=>n.kind==='buyer_birthday'));sql.close();
+});
+
+test('a birthday code already in use is replaced, and long codes issued earlier still redeem',async()=>{
+ const {sql,env,add}=setup(),stamp=Date.now()-1000;add('a','1990-'+months(stamp)+'-15');add('b','1990-'+months(stamp)+'-15');
+ const original=crypto.getRandomValues,bytes=[0,0,0,0,0,0,0,24];let calls=0;
+ sql.exec("INSERT INTO promotions(code,kind,amount,minimum,maximum,scope,target,starts,ends,quota,active) VALUES ('AAAAAAA2','fixed',1,0,1,'all','','2020','2099',1,1)");
+ crypto.getRandomValues=a=>calls++?original.call(crypto,a):(a.set(bytes),a);
+ let gift;try{gift=(await memberBirthdayCoupons(env,'a',stamp))[0];}finally{crypto.getRandomValues=original;}
+ assert.ok(calls>1);assert.match(gift.code,/^[A-Z0-9]{8}$/);assert.notEqual(gift.code,'AAAAAAA2');
+ const old='BDAY-0123456789ABCDEF0123456789ABCDEF',mine=(await memberBirthdayCoupons(env,'b',stamp))[0].code;sql.prepare('UPDATE birthday_coupon_grants SET code=? WHERE code=?').run(old,mine);sql.prepare('UPDATE promotions SET code=? WHERE code=?').run(old,mine);
+ const cart=()=>({items:[{price:1000,quantity:1,category:'pen',categoryIds:['wugong']}],total:1000});
+ assert.equal((await discountQuote(env,cart(),old,'b')).discount,200);await assert.rejects(()=>discountQuote(env,cart(),old,'a'),{status:409});sql.close();
 });

@@ -1,4 +1,5 @@
 import {memberBirthdayCoupons,birthdaySchema,birthdayCode,birthdayEligible,birthdayTarget,birthdayAdminStats} from './birthday-coupons.js';
+import {couponCodeValid} from './coupon-code.js';
 import {bundleRecipes,nibSchema} from './product-bundles.js';
 import {manageShipping} from './shipping.js';
 import {manageFirstGift,firstSchema} from './first-purchase.js';
@@ -145,7 +146,7 @@ export async function manageModules(request,env,url,m,body){
  if(path==='/api/admin/coupons'&&method==='GET')return{coupons:(await env.DB.prepare("SELECT c.*,(SELECT count(*) FROM promotion_claims r WHERE r.code=c.code) AS used FROM promotions c WHERE c.target!='birthday-wugong-change' ORDER BY code LIMIT 500").all()).results.map(c=>({...c,brands:couponBrands(c)}))};
  if(path==='/api/admin/coupon'&&method==='GET'){const code=text(url.searchParams.get('code')||'',40);return{claims:(await env.DB.prepare('SELECT r.member_id,r.order_number,r.discount,o.status FROM promotion_claims r JOIN orders o ON o.order_number=r.order_number WHERE r.code=? ORDER BY o.created_at DESC LIMIT 100').bind(code).all()).results};}
  if(path==='/api/admin/coupon'&&method==='POST'){
-  const d=await body(request),code=text(d.code,40).toUpperCase();if(birthdayCode(code))fail(400,'生日券由系統自動發放，不可手動建立或修改');if(!/^[A-Z0-9_-]{1,40}$/.test(code))fail(400,'折扣碼請使用英文字母、數字、底線或連字號');
+  const d=await body(request),code=text(d.code,40).toUpperCase();if(birthdayCode(code))fail(400,'生日券由系統自動發放，不可手動建立或修改');if(!/^[A-Z0-9_-]{1,40}$/.test(code))fail(400,'折扣碼請使用英文字母、數字、底線或連字號');if(d.version===0&&!couponCodeValid(code))fail(400,'折扣碼須為 8 碼大寫英文字母與數字');
   const kind=text(d.kind,20);let scope=text(d.scope,20),target=text(d.target||'',100);
   if(scope==='brand'){
    const chosen=Array.isArray(d.brands)?[...new Set(d.brands)]:[],known=(await brandRows(env)).map(b=>b.id);
@@ -157,7 +158,7 @@ export async function manageModules(request,env,url,m,body){
   if(!['ink','other'].includes(gift_kind)||kind==='gift'&&(!gift_text||amount!==0||maximum!==0))fail(400,'贈品券請填寫贈品說明，折抵金額與上限須為 0');
   let starts,ends;try{starts=new Date(d.starts).toISOString();ends=new Date(d.ends).toISOString();}catch{fail(400,'請填寫有效起訖時間');}if(ends<=starts)fail(400,'結束時間須晚於開始時間');
   await firstSchema(env);if(await env.DB.prepare('SELECT 1 FROM first_purchase_codes WHERE code=?').bind(code).first())fail(400,'此代碼已用於首購券');
-  const old=await env.DB.prepare('SELECT * FROM promotions WHERE code=?').bind(code).first();if((old?.version||0)!==d.version)fail(409,'優惠券已更新，請重新載入');
+  const old=await env.DB.prepare('SELECT * FROM promotions WHERE code=?').bind(code).first();if(old?.target===birthdayTarget)fail(400,'此代碼已用於生日券，請使用不同代碼');if((old?.version||0)!==d.version)fail(409,'優惠券已更新，請重新載入');
   const values=[kind,amount,minimum,maximum,scope,target,starts,ends,quota,active,gift_text,gift_kind];const stmt=old?env.DB.prepare('UPDATE promotions SET kind=?,amount=?,minimum=?,maximum=?,scope=?,target=?,starts=?,ends=?,quota=?,active=?,gift_text=?,gift_kind=?,version=version+1 WHERE code=? AND version=?').bind(...values,code,d.version):env.DB.prepare('INSERT INTO promotions(kind,amount,minimum,maximum,scope,target,starts,ends,quota,active,gift_text,gift_kind,code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(...values,code);
   await env.DB.batch([stmt,check(env),audit(env,m,'coupon.update',code,old,{...d,code})]);return{};
  }

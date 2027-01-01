@@ -24,7 +24,7 @@ async function loadCoupons(){
  // The menu always exists; it stays blank when nothing can be redeemed or the list is unavailable.
  const select=$('checkoutCoupon'),kept=select.value;let coupons=[];
  try{const r=await fetch('/api/checkout/coupons',{cache:'no-store'}),d=await r.json();if(r.ok&&d.success)coupons=d.coupons;}catch{}
- select.replaceChildren(new Option('',''),...coupons.map(c=>{const option=new Option(couponText(c),c.code);option.dataset.label=option.textContent;return option;}));
+ select.replaceChildren(new Option('',''),...coupons.map(c=>{const option=new Option(couponText(c),c.code);option.dataset.label=option.textContent;if(c.birthday)option.dataset.birthday='1';return option;}));
  select.value=coupons.some(c=>c.code===kept)?kept:'';
 }
 // Marks the choice that costs least for this cart. The member still decides; the blank choice uses the membership card.
@@ -46,7 +46,7 @@ function couponLabel(c){
  if(c.birthday)return '生日專屬優惠券｜8 折';
  return c.code+'｜'+(c.kind==='gift'?'贈品：'+c.gift_text:c.kind==='percent'?'折抵 '+c.amount+'%':'折抵 NT$'+c.amount.toLocaleString())+(c.minimum?'（滿 NT$'+c.minimum.toLocaleString()+' 可用）':'');
 }
-function showCoupon(d){couponCode=d.coupon||'';$('couponSummary').textContent=couponCode?(couponCode.startsWith('BDAY-')?'已套用生日優惠券':'已套用 '+couponCode)+'，折抵 NT$'+d.discount.toLocaleString()+(d.gift?'；贈送商品：'+d.gift:''):$('checkoutCoupon').options.length>1?'未使用優惠券':'';}
+function showCoupon(d){couponCode=d.coupon||'';$('couponSummary').textContent=couponCode?([...$('checkoutCoupon').options].some(o=>o.value===couponCode&&o.dataset.birthday)?'已套用生日優惠券':'已套用 '+couponCode)+'，折抵 NT$'+d.discount.toLocaleString()+(d.gift?'；贈送商品：'+d.gift:''):$('checkoutCoupon').options.length>1?'未使用優惠券':'';}
 async function applyCoupon(){
  if(busy||pendingOrder)return;busy=true;shippingReady=false;const seq=++quoteSequence,pick=++couponPicks;let failed=null;$('submitOrder').disabled=true;$('applyCoupon').disabled=$('checkoutCoupon').disabled=true;
  try{const r=await fetch('/api/checkout/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:cart(),coupon:$('checkoutCoupon').value,country:$('country').value,phone:checkoutPhone()})}),d=await r.json();if(seq!==quoteSequence)return;if(!r.ok)throw Error(d.error);showCoupon(d);applyQuote(d);show('結帳金額已更新。');}catch(e){if(seq===quoteSequence)failed=e;}finally{busy=false;$('applyCoupon').disabled=$('checkoutCoupon').disabled=false;if(shippingReady)await updateMethods();}

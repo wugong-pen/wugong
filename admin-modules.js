@@ -1,4 +1,5 @@
 import {bundleRecipes} from './product-bundles.js';
+import {newCouponCode} from './coupon-code.js';
 import {youtubeId} from './content-model.js';
 import {translateText} from './i18n.js';
 export async function init({api,node,message}){
@@ -22,9 +23,15 @@ export async function init({api,node,message}){
  function nib(p={name:'',active:1}){const f=form(p.name?'編輯尖型：'+p.name:'新增尖型'),name=field(f,'尖型名稱',p.name);name.required=true;name.maxLength=100;const known=translateText(p.name),english=field(f,'英文名稱（英文版網站顯示，選填）',p.english||(known!==p.name?known:'')||p.product_english||'');english.maxLength=100;const active=select(f,'是否供商品選用',String(p.active),[['1','啟用'],['0','停用']]);
   if(p.name)f.append(node('p',(p.used?'目前有 '+p.used+' 項商品規格使用此尖型。':'目前沒有商品使用此尖型。')+'更改名稱後，所有使用此尖型的商品與同名的選購指南標題會一起更新；已成立的訂單保留原名稱。改名時請一併確認英文名稱。'));f.append(node('p','停用後不供新訂單選擇，舊訂單規格保留。'));
   submit(f,async()=>{const d=await api('/api/admin/nibs','POST',{previous:p.name,name:name.value,english:english.value,active:Number(active.value)});return d.renamed?'尖型名稱已更新，'+d.products+' 項商品規格'+(d.guides?'與 '+d.guides+' 篇選購指南標題':'')+'已一起更改。':'';});}
+ // New coupons start with a generated code; it can be regenerated or typed over. Saved codes never change.
+ function codeField(f,label,p){
+  const code=field(f,label,p.version?p.code:newCouponCode());code.required=true;code.readOnly=!!p.version;
+  if(!p.version){code.minLength=code.maxLength=8;code.pattern='[A-Za-z0-9]{8}';code.title='8 碼英文字母與數字';code.autocomplete='off';code.style.textTransform='uppercase';f.append(node('p','系統已自動產生 8 碼代碼（大寫英文＋數字），也可自行輸入 8 碼。'),button('重新產生代碼',()=>{code.value=newCouponCode();}));}
+  return code;
+ }
  const localDate=v=>{const d=new Date(v);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
  async function coupon(p={code:'',kind:'fixed',amount:100,minimum:1000,maximum:100,scope:'all',target:'',starts:new Date().toISOString(),ends:new Date(Date.now()+30*86400000).toISOString(),quota:100,active:0,version:0}){
-  const f=form('優惠券設定'),code=field(f,'折扣碼',p.code);code.required=true;code.readOnly=!!p.version;
+  const f=form('優惠券設定'),code=codeField(f,'折扣碼（建立後固定）',p);
   const kind=select(f,'折抵方式',p.kind,[['fixed','固定金額'],['percent','百分比折抵（10 表示折抵 10%，即九折）'],['gift','贈送商品']]),amount=field(f,'折抵金額／百分比',p.amount,'number'),minimum=field(f,'適用商品最低消費金額',p.minimum,'number'),maximum=field(f,'最高折抵金額',p.maximum,'number');
   const giftText=field(f,'贈品／優惠說明（例如：贈送 wugong 墨水 1 瓶）',p.gift_text||'','textarea');giftText.maxLength=500;
   const giftKind=select(f,'贈品類型',p.gift_kind||'other',[['other','其他贈品'],['ink','墨水（僅寄送台灣）']]);
@@ -61,7 +68,7 @@ export async function init({api,node,message}){
   submit(f,()=>api('/api/admin/categories','POST',{id:p.id,name:name.value,parent:parent.value,kind:kind.value,version:p.version}));
  }
  async function firstCode(p={code:'',title:'首購會員贈品券',description:'',region:'TW',kind:'other',active:0,version:0}){
-  const f=form(p.version?'修改首購專用券':'新增首購專用券');f.append(node('p','如贈品送完，將以其他贈品替代。海外替代贈品不含墨水。'));const code=field(f,'首購券代碼（建立後固定）',p.code);code.required=true;code.maxLength=40;code.pattern='[-A-Za-z0-9_]+';code.readOnly=!!p.version;
+  const f=form(p.version?'修改首購專用券':'新增首購專用券');f.append(node('p','如贈品送完，將以其他贈品替代。海外替代贈品不含墨水。'));const code=codeField(f,'首購券代碼（建立後固定）',p);
   const title=field(f,'首購券名稱',p.title),description=field(f,'贈送商品與數量',p.description,'textarea'),region=select(f,'適用收件地區',p.region,[['TW','台灣'],['overseas','海外'],['all','台灣與海外']]),kind=select(f,'贈品類型',p.kind,[['other','筆記本／其他非墨水商品'],['ink','墨水（僅台灣）']]),active=select(f,'狀態',String(p.active),[['0','停用／草稿'],['1','啟用']]);title.required=description.required=true;title.maxLength=100;description.maxLength=500;
   f.append(node('p','使用資格：首次購買吾鋼或藏娥商品，且兩品牌折扣後合計滿 NT$500；旅鼠宅工坊商品不計入。每位會員、每支收件電話首購優惠合計限一次，更換首購券代碼也不能重複領取。可與一張一般活動優惠券一起使用。'),node('p','會員在結帳頁的「首購券代碼」輸入此代碼。指定首購券會取代原本自動首購贈品，不會重複贈送。修改或重新啟用不會清除使用紀錄，已成立訂單保留原贈品。'));
   submit(f,()=>api('/api/admin/first-coupons','POST',{code:code.value,title:title.value,description:description.value,region:region.value,kind:kind.value,active:Number(active.value),version:p.version}));
