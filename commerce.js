@@ -10,7 +10,7 @@ const integer=(v,min,max)=>{if(!Number.isSafeInteger(v)||v<min||v>max)fail(400,'
 const page=url=>integer(Number(url.searchParams.get('page')||1),1,100000);
 const pattern=url=>'%'+str(url.searchParams.get('q')||'',100).replace(/[\\%_]/g,'\\$&')+'%';
 const imagePath=v=>typeof v==='string'&&(/^\/media\/[a-f0-9]{64}$/.test(v)||/^\/?[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(v));
-const publicProduct=p=>({sku:p.sku,family:p.family,name:p.name,variant:p.variant,description:p.description,category:p.category,category_id:p.category_id||'',price:p.price,images:JSON.parse(p.images),available:p.available,version:p.version,video:p.video||'',english:{name:p.en_source_name===p.name?p.en_name||'':'',variant:p.en_source_variant===p.variant?p.en_variant||'':'',description:p.en_source_description===p.description?p.en_description||'':''},...(p.nib_english?{nib_english:p.nib_english}:{}),...(formerNibs(p).length?{nib_former:formerNibs(p)}:{}),...(p.colour_name?{colour:{group:p.colour_group,name:p.colour_name,english:p.colour_english}}:{})});
+const publicProduct=p=>({sku:p.sku,family:p.family,name:p.name,variant:p.variant,description:p.description,category:p.category,category_id:p.category_id||'',price:p.price,images:JSON.parse(p.group_images||p.images),available:p.available,version:p.version,video:p.video||'',english:{name:p.en_source_name===p.name?p.en_name||'':'',variant:p.en_source_variant===p.variant?p.en_variant||'':'',description:p.en_source_description===p.description?p.en_description||'':''},...(p.nib_english?{nib_english:p.nib_english}:{}),...(formerNibs(p).length?{nib_former:formerNibs(p)}:{}),...(p.colour_name?{colour:{group:p.colour_group,name:p.colour_name,english:p.colour_english}}:{})});
 const rows=async(env,query,...params)=>(await env.DB.prepare(query).bind(...params).all()).results;
 const assertion=env=>env.DB.prepare('INSERT INTO catalog_checks(ok) SELECT CASE WHEN changes()=1 THEN 1 ELSE 0 END');
 const adminSale=s=>s?{name:s.name,english:s.english,kind:s.kind,value:s.value,...saleDays(s),state:s.ends_at<=stamp()?'ended':s.starts_at>stamp()?'planned':'running'}:null;
@@ -21,6 +21,8 @@ async function englishSchema(env){await env.DB.prepare("CREATE TABLE IF NOT EXIS
 // Same pen in several colours: each colour keeps its own stock and photos, joined by a shared group.
 async function colourSchema(env){await env.DB.prepare('CREATE TABLE IF NOT EXISTS product_colours(family TEXT PRIMARY KEY,grp TEXT NOT NULL,name TEXT NOT NULL,english TEXT NOT NULL)').run();}
 const colourColumns=',k.grp AS colour_group,k.name AS colour_name,k.english AS colour_english',colourJoin=' LEFT JOIN product_colours k ON k.family=p.family';
+// A colour without photos shows those of another colour on sale in the same group.
+const groupImages=",CASE WHEN p.images='[]' AND k.grp<>'' THEN (SELECT s.images FROM product_colours g JOIN products s ON s.family=g.family WHERE g.grp=k.grp AND s.active=1 AND s.images<>'[]' ORDER BY s.sku LIMIT 1) END AS group_images";
 const englishColumns=',e.name AS en_name,e.variant AS en_variant,e.description AS en_description,e.source_name AS en_source_name,e.source_variant AS en_source_variant,e.source_description AS en_source_description';
 
 async function serviceSchema(env){
@@ -67,7 +69,7 @@ export async function publicCommerce(request,env,url){
  if(url.pathname==='/api/categories'&&request.method==='GET')return{categories:await rows(env,'SELECT * FROM categories ORDER BY parent,name')};
  if(url.pathname==='/api/catalog'&&request.method==='GET'){
   await englishSchema(env);await listingSchema(env);await colourSchema(env);await nibSchema(env);
-  let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+colourColumns+nibColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku"+colourJoin+" JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND "+listingOpen('p.family')+" AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
+  let query="SELECT p.*,CASE WHEN f.confirmed=1 THEN i.available ELSE 0 END AS available,f.video"+englishColumns+colourColumns+groupImages+nibColumns+" FROM products p LEFT JOIN product_english e ON e.sku=p.sku"+colourJoin+" JOIN product_families f ON f.family=p.family JOIN inventory i ON i.sku=f.stock_sku WHERE p.active=1 AND "+listingOpen('p.family')+" AND (p.category!='pen' OR EXISTS(SELECT 1 FROM nib_types n WHERE n.name=p.variant AND n.active=1))",params=[];
   for(const key of ['sku','family'])if(url.searchParams.get(key)){query+=` AND p.${key}=?`;params.push(str(url.searchParams.get(key),100));}
   if(url.searchParams.get('group')){query+=' AND k.grp=?';params.push(str(url.searchParams.get('group'),100));}
   if(url.searchParams.get('category')){query+=" AND (p.category=? OR EXISTS(SELECT 1 FROM product_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.sku=p.sku AND (c.id=? OR c.parent=?)))";const c=str(url.searchParams.get('category'),100);params.push(c,c,c);}

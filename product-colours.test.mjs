@@ -27,3 +27,14 @@ test('colours join separate products, keep their own stock and merge into one st
  assert.equal((await call('/api/admin/product',{...draft,sku:'amber',name:'聯名鋼筆｜琥珀',version:2,colour:{group:'',name:'',english:''}})).status,200);
  assert.equal((await call('/api/catalog?sku=amber')).data.products[0].colour,undefined);sql.close();
 });
+test('a colour without photos shares those of another colour on sale in its group; its own record stays empty',async()=>{
+ const {sql,call}=setup(),draft={family:'',variant:'標準',description:'',category:'craft',price:700,active:1,images:[],version:0};
+ const save=(sku,group,name,extra={})=>call('/api/admin/product',{...draft,sku,name:'彩透｜'+name,colour:{group,name,english:''},...extra});
+ const images=async q=>(await call('/api/catalog?'+q)).data.products.map(p=>[p.sku,p.images]).sort();
+ for(const r of [await save('blue','see','藍',{images:['28731.jpg']}),await save('green','see','綠'),await save('own','see','灰',{images:['964161_0.jpg']}),await save('other','else','藍'),await save('single','','藍')])assert.equal(r.status,200,JSON.stringify(r.data));
+ assert.deepEqual(await images('group=see'),[['blue',['28731.jpg']],['green',['28731.jpg']],['own',['964161_0.jpg']]]);
+ assert.deepEqual(await images('sku=green'),[['green',['28731.jpg']]]);assert.deepEqual(await images('sku=other'),[['other',[]]]);assert.deepEqual(await images('sku=single'),[['single',[]]]);
+ assert.equal(sql.prepare("SELECT images FROM products WHERE sku='green'").get().images,'[]');
+ assert.deepEqual((await call('/api/admin/products?q=green')).data.products[0].images,[]);
+ sql.exec("UPDATE products SET active=0 WHERE sku IN ('blue','own')");assert.deepEqual(await images('sku=green'),[['green',[]]]);sql.close();
+});
